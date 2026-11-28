@@ -2386,7 +2386,7 @@ body.modo-terra .expr-label{display:none}
   var iaOcupada = false;
   function perguntarIA(fala){
     if (iaOcupada) return;
-    iaOcupada = true;
+    iaOcupada = true; iaOcupadaDesde = Date.now();
     setExpressao('pensando');
     setStatus('Pensando', true);
     hint.textContent = 'Pensando…';
@@ -2492,9 +2492,19 @@ body.modo-terra .expr-label{display:none}
   var vozIAIndisponivel = false; // vira true se o cofre for antigo
   var gravando = null;
   var streamMic = null; // o microfone fica guardado enquanto a Karen está aberta, pra o iPhone não perguntar toda vez
+  function micBom(s){
+    return !!s && s.getAudioTracks().some(function(t){ return t.readyState === 'live' && !t.muted && t.enabled; });
+  }
   function pegarMic(){
-    if (streamMic && streamMic.getAudioTracks().some(function(t){ return t.readyState === 'live'; })) return Promise.resolve(streamMic);
-    return navigator.mediaDevices.getUserMedia({ audio: true }).then(function(s){ streamMic = s; return s; });
+    if (micBom(streamMic)) return Promise.resolve(streamMic);
+    // o microfone guardado ficou mudo (ex.: o iPhone silencia ele quando a Karen fala): pega um novo
+    // e só depois solta o antigo, pra o iPhone não achar que a página largou o microfone
+    var antigo = streamMic;
+    return navigator.mediaDevices.getUserMedia({ audio: true }).then(function(s){
+      streamMic = s;
+      if (antigo && antigo !== s) antigo.getTracks().forEach(function(t){ t.stop(); });
+      return s;
+    });
   }
   function soltarMic(){
     if (streamMic){ streamMic.getTracks().forEach(function(t){ t.stop(); }); streamMic = null; }
@@ -2510,9 +2520,11 @@ body.modo-terra .expr-label{display:none}
     core.classList.toggle('listening', on);
     if (on){ setExpressao('ouvindo'); setStatus('Ouvindo', true); hint.textContent = 'Pode falar… (toque de novo pra parar)'; }
   }
+  var iaOcupadaDesde = 0;
   function gravarComIA(){
     if (gravando){ gravando.parar(); return; }
-    if (iaOcupada) return;
+    if (iaOcupada && Date.now() - iaOcupadaDesde < 45000){ hint.textContent = 'Calma, ainda estou pensando…'; return; }
+    iaOcupada = false;
     try { synth && synth.cancel(); } catch(e){}
     pegarMic().then(function(stream){
       var tipos = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
@@ -2521,18 +2533,22 @@ body.modo-terra .expr-label{display:none}
       var rec;
       try { rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
       catch(e){ rec = new MediaRecorder(stream); }
-      var partes = [], ctx = null, timer = null, inicio = Date.now(), ultimaVoz = Date.now(), falou = false;
+      var partes = [], ctx = null, timer = null, inicio = Date.now(), ultimaVoz = Date.now(), falou = false, terminou = false;
       rec.ondataavailable = function(e){ if (e.data && e.data.size) partes.push(e.data); };
       function parar(){
         if (!gravando) return;
         gravando = null;
         clearInterval(timer); clearTimeout(timer);
-        try { rec.stop(); } catch(e){ terminar(); }
+        try { rec.stop(); } catch(e){ terminar(); return; }
+        setTimeout(terminar, 2000); // se o iPhone não avisar que parou, destrava sozinha
       }
       function terminar(){
+        if (terminou) return;
+        terminou = true;
         try { ctx && ctx.close(); } catch(e){}
         visualOuvindo(false);
         var blob = new Blob(partes, { type: (rec.mimeType || mime || 'audio/mp4').split(';')[0] });
+        if (!blob.size){ soltarMic(); setStatus('Em espera', false); setExpressao('confuso', 2000); hint.textContent = 'O microfone não gravou. Toque de novo.'; return; }
         if (!falou && blob.size < 4000){ setStatus('Em espera', false); setExpressao('neutro'); hint.textContent = 'Não ouvi nada. Toque e fale de novo.'; return; }
         transcreverIA(blob);
       }
@@ -2553,7 +2569,8 @@ body.modo-terra .expr-label{display:none}
         }, 100);
       } catch(e){ falou = true; timer = setTimeout(parar, 8000); }
       gravando = { parar: parar };
-      rec.start(250);
+      try { rec.start(250); }
+      catch(e){ gravando = null; soltarMic(); visualOuvindo(false); setStatus('Em espera', false); hint.textContent = 'O microfone travou. Toque de novo.'; return; }
       visualOuvindo(true);
     }).catch(function(){
       soltarMic();
@@ -2562,7 +2579,7 @@ body.modo-terra .expr-label{display:none}
     });
   }
   function transcreverIA(blob){
-    iaOcupada = true;
+    iaOcupada = true; iaOcupadaDesde = Date.now();
     setExpressao('pensando'); setStatus('Pensando', true); hint.textContent = 'Entendendo…';
     var leitor = new FileReader();
     leitor.onload = function(){
