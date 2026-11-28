@@ -2406,7 +2406,7 @@ body.modo-terra .expr-label{display:none}
         if (x.ok && x.d.resposta) resposta = x.d.resposta;
         else if (x.d && x.d.erro === 'senha') resposta = 'A senha da minha IA tá errada. Confere nos Ajustes.';
         else if (x.d && x.d.erro === 'origem') resposta = 'Minha IA só funciona no site oficial da Karen.';
-        else if (x.d && x.d.erro === 'ia' && x.d.detalhe) resposta = 'Minha IA deu erro: ' + String(x.d.detalhe).slice(0, 200);
+        else if (x.d && x.d.erro === 'ia' && x.d.detalhe) resposta = erroIAamigavel(x.d.detalhe);
         else resposta = 'Minha IA não respondeu direito agora. ' + respostaNaoSei();
         terminarIA(resposta);
       })
@@ -2456,6 +2456,13 @@ body.modo-terra .expr-label{display:none}
     return p.then(function(){ try { indexedDB.deleteDatabase('webllm/model'); indexedDB.deleteDatabase('webllm/config'); indexedDB.deleteDatabase('webllm/wasm'); } catch(e){} });
   }
 
+  function erroIAamigavel(detalhe){
+    var d = String(detalhe || '');
+    if (/\b429\b|quota|exceeded/i.test(d)) return 'Usei toda a minha cota grátis do Gemini por agora. Daqui a pouco volta. Enquanto isso, ainda faço contas, lembretes, clima e jogos!';
+    if (/\b503\b|high demand|overloaded|unavailable/i.test(d)) return 'O Gemini tá lotado agora. Tenta de novo em um minutinho.';
+    if (/API key|PERMISSION|403/i.test(d)) return 'A chave da minha IA deu problema. Confere a chave no cofre.';
+    return 'Minha IA deu erro: ' + d.slice(0, 160);
+  }
   function terminarIA(resposta){
     iaOcupada = false;
     resposta = String(resposta).replace(/[*_#`]/g, '');
@@ -2645,7 +2652,7 @@ body.modo-terra .expr-label{display:none}
           for (var i = 0; i < buf.length; i++){ var v = (buf[i] - 128) / 128; soma += v * v; }
           var rms = Math.sqrt(soma / buf.length), agora = Date.now();
           if (rms > 0.035){ falou = true; ultimaVoz = agora; }
-          if ((falou && agora - ultimaVoz > 1500) || agora - inicio > 15000 || (!falou && agora - inicio > 7000)) parar();
+          if ((falou && agora - ultimaVoz > 1000) || agora - inicio > 15000 || (!falou && agora - inicio > 7000)) parar();
         }, 100);
       } catch(e){ falou = true; timer = setTimeout(parar, 8000); }
       gravando = { parar: parar };
@@ -2677,8 +2684,10 @@ body.modo-terra .expr-label{display:none}
             return;
           }
           if (x.d && x.d.erro === 'senha'){ terminarIA('A senha da minha IA tá errada. Confere nos Ajustes.'); return; }
-          vozIAIndisponivel = true;
-          terminarIA('Não consegui entender pela IA agora. Toque no microfone de novo que eu uso o jeito antigo.');
+          vozIAIndisponivel = true; // até fechar o app, usa o reconhecimento da Apple
+          var det = String((x.d && x.d.detalhe) || '');
+          if (/\b429\b|quota|exceeded|\b503\b|high demand/i.test(det)) terminarIA('A IA tá sem cota agora, então vou usar o microfone normal do iPhone. Toque no microfone de novo e fala!');
+          else terminarIA('Não consegui entender pela IA agora. Toque no microfone de novo que eu uso o jeito antigo.');
         })
         .catch(function(){ iaOcupada = false; vozIAIndisponivel = true; terminarIA('Não consegui falar com a minha IA. Toque no microfone de novo que eu uso o jeito antigo.'); });
     };

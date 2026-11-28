@@ -35,7 +35,7 @@ Antes de tudo, `trocarTuPorVoce` troca tu/vc/cê/contigo/teu/tua por você/seu/s
 
 ## IA
 Quando não sabe responder (`SEM_RESPOSTA`):
-1. IA na nuvem pelo cofre (`cfg.iaUrl` + `cfg.iaSenha`). Status: funcionando com Gemini grátis (variáveis do cofre: `MODELO=gemini-3.8-flash`, `SEM_BUSCA=1`; sem notícias no plano grátis)
+1. IA na nuvem pelo cofre (`cfg.iaUrl` + `cfg.iaSenha`). Status: funcionando com Gemini grátis (variável `SEM_BUSCA=1`; sem `MODELO` o cofre troca de modelo quando um acaba a cota; sem notícias no plano grátis). Erros 429/503 viram mensagens amigáveis (`erroIAamigavel`)
 2. IA no celular (WebLLM, `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `cfg.iaLocal`). Não responde notícias (`pareceNoticia`): avisa que precisa da IA na nuvem
 3. Senão, `respostaNaoSei()`
 
