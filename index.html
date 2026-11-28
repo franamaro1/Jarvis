@@ -2491,6 +2491,16 @@ body.modo-terra .expr-label{display:none}
   // assim o iPhone não pede a permissão de "reconhecimento de fala" toda vez
   var vozIAIndisponivel = false; // vira true se o cofre for antigo
   var gravando = null;
+  var streamMic = null; // o microfone fica guardado enquanto a Karen está aberta, pra o iPhone não perguntar toda vez
+  function pegarMic(){
+    if (streamMic && streamMic.getAudioTracks().some(function(t){ return t.readyState === 'live'; })) return Promise.resolve(streamMic);
+    return navigator.mediaDevices.getUserMedia({ audio: true }).then(function(s){ streamMic = s; return s; });
+  }
+  function soltarMic(){
+    if (streamMic){ streamMic.getTracks().forEach(function(t){ t.stop(); }); streamMic = null; }
+  }
+  // quando a Karen vai pro fundo (outro app), devolve o microfone
+  document.addEventListener('visibilitychange', function(){ if (document.hidden && !gravando) soltarMic(); });
   function usarVozIA(){
     return !!(cfg.iaUrl && cfg.iaSenha && cfg.vozIA !== false && !vozIAIndisponivel &&
       window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -2504,7 +2514,7 @@ body.modo-terra .expr-label{display:none}
     if (gravando){ gravando.parar(); return; }
     if (iaOcupada) return;
     try { synth && synth.cancel(); } catch(e){}
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
+    pegarMic().then(function(stream){
       var tipos = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
       var mime = '';
       for (var i = 0; i < tipos.length; i++){ if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(tipos[i])){ mime = tipos[i]; break; } }
@@ -2520,7 +2530,6 @@ body.modo-terra .expr-label{display:none}
         try { rec.stop(); } catch(e){ terminar(); }
       }
       function terminar(){
-        stream.getTracks().forEach(function(t){ t.stop(); });
         try { ctx && ctx.close(); } catch(e){}
         visualOuvindo(false);
         var blob = new Blob(partes, { type: (rec.mimeType || mime || 'audio/mp4').split(';')[0] });
@@ -2547,6 +2556,7 @@ body.modo-terra .expr-label{display:none}
       rec.start(250);
       visualOuvindo(true);
     }).catch(function(){
+      soltarMic();
       hint.textContent = 'Não consegui usar o microfone. Confira a permissão nos Ajustes do Site.';
       setExpressao('confuso', 2500);
     });
