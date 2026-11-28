@@ -2499,8 +2499,8 @@ body.modo-terra .expr-label{display:none}
   function soltarMic(){
     if (streamMic){ streamMic.getTracks().forEach(function(t){ t.stop(); }); streamMic = null; }
   }
-  // quando a Karen vai pro fundo (outro app), devolve o microfone
-  document.addEventListener('visibilitychange', function(){ if (document.hidden && !gravando) soltarMic(); });
+  // o microfone continua guardado mesmo com a Karen em 2º plano (pedido do dono), pra não perguntar de novo ao voltar.
+  // se o iPhone desligar o microfone sozinho, pegarMic() pega de novo na próxima vez.
   function usarVozIA(){
     return !!(cfg.iaUrl && cfg.iaSenha && cfg.vozIA !== false && !vozIAIndisponivel &&
       window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
