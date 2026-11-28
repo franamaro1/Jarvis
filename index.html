@@ -2221,7 +2221,8 @@ body.modo-terra .expr-label{display:none}
       '<div class="row"><button type="button" id="cfgTestar">Testar voz</button><button type="button" id="cfgPadrao">Voz padrão</button></div>' +
       '<p>Dica: para um tom de mordomo digital, escolha uma voz masculina e deixe o tom baixo. As vozes disponíveis dependem do seu celular — no iPhone, baixe vozes extras em Ajustes › Acessibilidade › Conteúdo Falado › Vozes.</p>';
     var c2 = document.createElement('div'); c2.className = 'card';
-    c2.innerHTML = '<h3>Como devo te chamar</h3><label>Nome ou tratamento<input type="text" id="cfgNome" placeholder="Francisco, senhor..."></label>';
+    c2.innerHTML = '<h3>Como devo te chamar</h3><label>Nome ou tratamento<input type="text" id="cfgNome" placeholder="Francisco, senhor..."></label>' +
+      '<label>Cidade pra previsão do tempo<input type="text" id="cfgCidade" placeholder="ex.: Rio de Janeiro (vazio = usa a localização)"></label>';
     var c3 = document.createElement('div'); c3.className = 'card';
     c3.innerHTML = '<h3>Avisos</h3><p>Permita notificações para a Karen avisar na hora dos lembretes e atividades (com o app aberto ou em segundo plano).</p><div class="row"><button type="button" id="cfgNotif">Permitir notificações</button></div>';
     var c4 = document.createElement('div'); c4.className = 'card';
@@ -2289,6 +2290,8 @@ body.modo-terra .expr-label{display:none}
     c1.querySelector('#cfgTestar').addEventListener('click', function(){ exprResposta = 'feliz'; falar('Bom dia, Francisco. Todos os sistemas estão funcionando.'); });
     c1.querySelector('#cfgPadrao').addEventListener('click', function(){ cfg.voz = ''; cfg.tom = 0.62; cfg.velocidade = 0.94; salvarCfg(); carregarVoz(); renderAjustes(); });
     var nome = c2.querySelector('#cfgNome'); nome.value = cfg.nome;
+    var cid = c2.querySelector('#cfgCidade'); cid.value = cfg.cidade || '';
+    cid.addEventListener('change', function(){ cfg.cidade = cid.value.trim(); salvarCfg(); });
     nome.addEventListener('change', function(){ cfg.nome = nome.value.trim() || 'Francisco'; salvarCfg(); });
     c3.querySelector('#cfgNotif').addEventListener('click', function(){
       if (!('Notification' in window)){ falar('Este navegador não suporta notificações. Instale a Karen na tela inicial e tente de novo.'); return; }
@@ -2470,10 +2473,87 @@ body.modo-terra .expr-label{display:none}
       .replace(/(^|[^\wà-ú])contigo(?=[^\wà-ú]|$)/gi, '$1com você')
       .replace(/(^|[^\wà-ú])(teu|tua|teus|tuas)(?=[^\wà-ú]|$)/gi, function(m, p1, w){ return p1 + { teu:'seu', tua:'sua', teus:'seus', tuas:'suas' }[w.toLowerCase()]; });
   }
+  // ---------- clima (Open-Meteo: grátis, sem chave) ----------
+  function pareceClima(fala){
+    var t = ' ' + semAcento(fala).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    if (/\b(lembr|anota|nota|tarefa|agenda|marca|compra|carrinho|gasto|gastei|timer)/.test(t)) return false; // é comando, não clima
+    return /\b(clima|previsao( do tempo)?|tempo (hoje|amanha|agora|la fora|em|no|na|pra hoje|pra amanha)|como (esta|ta|vai estar|vai ficar) o tempo|vai chover|vai fazer (sol|frio|calor)|esta chovendo|ta chovendo|chovendo|chuva (hoje|amanha)|temperatura|quantos graus|faz (frio|calor)|ta (frio|calor) (la fora|hoje|ai)|guarda ?chuva)\b/.test(t);
+  }
+  var CLIMA_TXT = function(c){
+    if (c === 0) return 'céu limpo';
+    if (c <= 2) return 'poucas nuvens';
+    if (c === 3) return 'nublado';
+    if (c === 45 || c === 48) return 'com neblina';
+    if (c >= 51 && c <= 57) return 'com garoa';
+    if (c >= 61 && c <= 67) return 'com chuva';
+    if (c >= 71 && c <= 77) return 'com neve';
+    if (c >= 80 && c <= 82) return 'com pancadas de chuva';
+    if (c >= 95) return 'com tempestade';
+    return 'com tempo variável';
+  };
+  function acharCidade(nome){
+    return fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&format=json&name=' + encodeURIComponent(nome))
+      .then(function(r){ return r.json(); })
+      .then(function(d){ var c = d.results && d.results[0]; if (!c) throw new Error('cidade'); return { lat: c.latitude, lon: c.longitude, nome: c.name }; });
+  }
+  function minhaPosicao(){
+    return new Promise(function(ok, falha){
+      if (!navigator.geolocation) return falha(new Error('gps'));
+      navigator.geolocation.getCurrentPosition(function(p){ ok({ lat: p.coords.latitude, lon: p.coords.longitude, nome: '' }); },
+        function(){ falha(new Error('gps')); }, { timeout: 8000, maximumAge: 30 * 60 * 1000 });
+    });
+  }
+  function responderClima(fala){
+    var t = semAcento(fala).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+    var amanha = /\bamanha\b/.test(t);
+    // cidade falada: "clima em Salvador", "vai chover no Rio de Janeiro amanhã"
+    var m = t.match(/\b(?:em|no|na|de|pra|para)\s+([a-z][a-z\s]{2,40})$/);
+    var cidadeFalada = m ? m[1].replace(/\b(hoje|amanha|agora|la fora|ai|aqui|por favor|karen)\b/g, '').trim() : '';
+    if (/^(hoje|amanha|agora|aqui|casa|rua)$/.test(cidadeFalada)) cidadeFalada = '';
+    setExpressao('pensando'); setStatus('Pensando', true); hint.textContent = 'Olhando o tempo…';
+    var lugar = cidadeFalada ? acharCidade(cidadeFalada)
+      : (cfg.cidade ? acharCidade(cfg.cidade) : minhaPosicao());
+    lugar.then(function(l){
+      var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + l.lat + '&longitude=' + l.lon +
+        '&current=temperature_2m,apparent_temperature,weather_code,precipitation' +
+        '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2';
+      return fetch(url).then(function(r){ return r.json(); }).then(function(d){ return { l: l, d: d }; });
+    }).then(function(x){
+      var d = x.d, onde = x.l.nome ? ' em ' + x.l.nome : '';
+      var i = amanha ? 1 : 0;
+      var max = Math.round(d.daily.temperature_2m_max[i]), min = Math.round(d.daily.temperature_2m_min[i]);
+      var chuva = d.daily.precipitation_probability_max ? d.daily.precipitation_probability_max[i] : null;
+      var frase;
+      if (amanha){
+        var tx = CLIMA_TXT(d.daily.weather_code[1]);
+        var dia = tx === 'céu limpo' ? 'um dia de sol' : tx === 'poucas nuvens' ? 'sol com algumas nuvens' : tx === 'nublado' ? 'um dia nublado' : 'um dia ' + tx;
+        frase = 'Amanhã' + onde + ' vai ser ' + dia + ', com máxima de ' + max + ' e mínima de ' + min + ' graus.';
+      } else {
+        frase = 'Agora' + onde + ' está fazendo ' + Math.round(d.current.temperature_2m) + ' graus, ' + CLIMA_TXT(d.current.weather_code) + '. Hoje a máxima é ' + max + ' e a mínima ' + min + '.';
+      }
+      if (chuva !== null && chuva !== undefined){
+        frase += ' Chance de chuva: ' + chuva + '%.';
+        if (chuva >= 60) frase += ' Leva guarda-chuva! ☔';
+        else if (/chuv|guarda/.test(t) && chuva < 20) frase += ' Pode deixar o guarda-chuva em casa.';
+      }
+      if (!amanha && max >= 33) frase += ' Bebe bastante água, tá quente! 🥵';
+      exprResposta = (chuva >= 60) ? 'triste' : 'feliz';
+      ultimaRespostaKaren = frase; guardarHistorico('karen', frase);
+      falar(frase, exprResposta);
+    }).catch(function(e){
+      var msg = (e && e.message === 'cidade') ? 'Não achei essa cidade. Tenta falar o nome de outro jeito.'
+        : (e && e.message === 'gps') ? 'Não consegui ver onde você está. Coloca tua cidade nos Ajustes, ou pergunta tipo "clima no Rio de Janeiro".'
+        : 'Não consegui ver a previsão agora. Confere a internet e tenta de novo.';
+      ultimaRespostaKaren = msg; guardarHistorico('karen', msg);
+      falar(msg, 'confuso');
+    });
+  }
+
   function responder(fala){
     addLine('Você', fala);
     exprResposta = null;
     guardarHistorico('voce', fala);
+    if (!jogo && pareceClima(fala)){ responderClima(fala); return; }
     var resposta = responderA(trocarTuPorVoce(fala));
     if (resposta === SEM_RESPOSTA){
       if (cfg.iaUrl && cfg.iaSenha){ perguntarIA(fala); return; }

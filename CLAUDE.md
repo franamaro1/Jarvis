@@ -31,6 +31,7 @@ Antes de tudo, `trocarTuPorVoce` troca tu/vc/cê/contigo/teu/tua por você/seu/s
 - Gírias e easter eggs (67, aura, sigma, papo reto, GG, sextou, rizz, NPC, brainrot…)
 - Heróis da Marvel e famosos (esportes, música, internet, ciência)
 - Jogos: pedra-papel-tesoura, adivinhar o número, par ou ímpar, cara ou coroa, dado
+- Clima (`pareceClima`/`responderClima`): Open-Meteo, grátis e sem chave. Usa a cidade falada, a cidade dos Ajustes (`cfg.cidade`) ou a localização do aparelho
 
 ## IA
 Quando não sabe responder (`SEM_RESPOSTA`):
@@ -41,4 +42,4 @@ Quando não sabe responder (`SEM_RESPOSTA`):
 O histórico das últimas ~12 mensagens vai junto (`historicoConversa`).
 
 ## Ideias pendentes
-Voz feminina por padrão, previsão do tempo, mais jogos (quiz, forca, charadas), visual novo, IA maior no celular (3B), pulseira ESP32 (sem Bluetooth no Safari do iPhone).
+Voz feminina por padrão, mais jogos (quiz, forca, charadas), visual novo, IA maior no celular (3B), pulseira ESP32 (sem Bluetooth no Safari do iPhone).
