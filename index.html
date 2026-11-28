@@ -2388,7 +2388,7 @@ body.modo-terra .expr-label{display:none}
     setStatus('Pensando', true);
     hint.textContent = 'Pensando…';
     var controle = ('AbortController' in window) ? new AbortController() : null;
-    var limite = setTimeout(function(){ if (controle) controle.abort(); }, 20000);
+    var limite = setTimeout(function(){ if (controle) controle.abort(); }, 40000);
     fetch(cfg.iaUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2400,6 +2400,7 @@ body.modo-terra .expr-label{display:none}
         if (x.ok && x.d.resposta) resposta = x.d.resposta;
         else if (x.d && x.d.erro === 'senha') resposta = 'A senha da minha IA tá errada. Confere nos Ajustes.';
         else if (x.d && x.d.erro === 'origem') resposta = 'Minha IA só funciona no site oficial da Karen.';
+        else if (x.d && x.d.erro === 'ia' && x.d.detalhe) resposta = 'Minha IA deu erro: ' + String(x.d.detalhe).slice(0, 200);
         else resposta = 'Minha IA não respondeu direito agora. ' + respostaNaoSei();
         terminarIA(resposta);
       })

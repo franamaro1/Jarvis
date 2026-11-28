@@ -49,29 +49,67 @@ function json(dados, status, origem) {
   });
 }
 
-async function perguntarGemini(env, sistema, mensagens) {
-  const modelos = env.MODELO ? [env.MODELO] : ['gemini-flash-latest', 'gemini-2.5-flash'];
-  let ultimoErro = '';
-  for (const modelo of modelos) {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modelo + ':generateContent', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: sistema }] },
-        contents: mensagens.map(m => ({ role: m.papel === 'karen' ? 'model' : 'user', parts: [{ text: m.texto }] })),
-        generationConfig: { maxOutputTokens: 400, temperature: 0.8 },
-        tools: env.SEM_BUSCA ? undefined : [{ google_search: {} }], // busca no Google pra notícias e coisas de agora
-      }),
-    });
-    if (r.ok) {
-      const d = await r.json();
-      const partes = d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts || [];
-      return partes.map(p => p.text || '').join('').trim();
-    }
-    ultimoErro = r.status + ' ' + (await r.text()).slice(0, 300);
-    if (r.status !== 404) break; // só tenta o próximo modelo se este não existir
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/';
+
+// tenta um modelo; devolve o texto ou um objeto de erro
+async function tentarGemini(env, modelo, corpo, erros) {
+  const r = await fetch(GEMINI_URL + 'models/' + modelo.replace(/^models\//, '') + ':generateContent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+    body: JSON.stringify(corpo),
+  });
+  if (r.ok) {
+    const d = await r.json();
+    const partes = d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts || [];
+    return { texto: partes.map(p => p.text || '').join('').trim() };
   }
-  throw new Error('Gemini: ' + ultimoErro);
+  const txt = (await r.text()).replace(/\s+/g, ' ').slice(0, 160);
+  erros.push(modelo + (corpo.tools ? ' (busca)' : '') + ': ' + r.status + ' ' + txt);
+  return { status: r.status };
+}
+
+// pergunta ao Google quais modelos "flash" existem nessa chave
+async function descobrirModelos(env) {
+  try {
+    const r = await fetch(GEMINI_URL + 'models?pageSize=200', { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d.models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => m.name.replace(/^models\//, ''))
+      .filter(n => /flash/i.test(n) && !/(image|tts|audio|live|embed|vision|exp|preview|thinking)/i.test(n))
+      .sort((x, y) => (/lite/i.test(x) ? 1 : 0) - (/lite/i.test(y) ? 1 : 0))
+      .slice(0, 3);
+  } catch (e) { return []; }
+}
+
+async function perguntarGemini(env, sistema, mensagens) {
+  const base = {
+    systemInstruction: { parts: [{ text: sistema }] },
+    contents: mensagens.map(m => ({ role: m.papel === 'karen' ? 'model' : 'user', parts: [{ text: m.texto }] })),
+    generationConfig: { maxOutputTokens: 400, temperature: 0.8 },
+  };
+  const comBusca = env.SEM_BUSCA ? null : { ...base, tools: [{ google_search: {} }] }; // busca no Google pra notícias
+  const erros = [];
+  const testar = async (modelo) => {
+    if (comBusca) {
+      const r1 = await tentarGemini(env, modelo, comBusca, erros);
+      if (r1.texto !== undefined) return r1.texto;
+      if (r1.status === 404) return null; // modelo não existe
+    }
+    const r2 = await tentarGemini(env, modelo, base, erros); // tenta sem busca
+    return r2.texto !== undefined ? r2.texto : null;
+  };
+
+  const primeiros = env.MODELO ? [env.MODELO] : ['gemini-flash-latest'];
+  for (const m of primeiros) { const t = await testar(m); if (t !== null) return t; }
+  if (!env.MODELO) {
+    for (const m of await descobrirModelos(env)) {
+      if (primeiros.includes(m)) continue;
+      const t = await testar(m); if (t !== null) return t;
+    }
+  }
+  throw new Error('Gemini: ' + (erros.slice(-2).join(' | ') || 'nenhum modelo disponível'));
 }
 
 async function perguntarClaude(env, sistema, mensagens) {
