@@ -7,7 +7,8 @@
 //   KAREN_SENHA        uma senha inventada; a mesma vai nos Ajustes da Karen
 // Opcional:
 //   MODELO             troca o modelo (ex.: gemini-flash-latest, claude-haiku-5-5)
-//   SEM_BUSCA          qualquer valor desliga a busca no Google (notícias)
+//   COM_BUSCA          qualquer valor liga a busca no Google (notícias). Só funciona em projeto PAGO
+//   SEM_BUSCA          (antigo) desliga a busca
 
 const ORIGENS_PERMITIDAS = [
   'https://franamaro1.github.io',
@@ -26,7 +27,7 @@ function instrucoes(nome, agora) {
     'O ' + nome + ' é estudante, então mantenha tudo apropriado para a idade: nada de conteúdo adulto, violento ou perigoso. Em assuntos sérios (saúde, segurança, tristeza), seja gentil e sugira conversar com os pais ou um adulto de confiança.',
     'Se pedirem ajuda com dever de casa, explique o raciocínio em vez de só dar a resposta.',
     'Se não souber algo, diga que não sabe. Não invente.',
-    'Para notícias, resultados de jogos, clima ou qualquer coisa recente, use a busca e responda com a informação mais nova, dizendo de quando ela é.',
+    'Você não tem acesso à internet: se perguntarem notícias, resultados de jogos, clima ou outra coisa recente, diga com simpatia que ainda não consegue ver notícias, em vez de inventar.',
     'Nunca peça dados pessoais (endereço, escola, telefone, senhas, fotos) e, se o ' + nome + ' contar algum, lembre com carinho que não precisa compartilhar isso.',
     'Agora é ' + agora + ' (horário de Brasília).',
   ].join(' ');
@@ -77,8 +78,8 @@ async function descobrirModelos(env) {
     return (d.models || [])
       .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
       .map(m => m.name.replace(/^models\//, ''))
-      .filter(n => /flash/i.test(n) && !/(image|tts|audio|live|embed|vision|exp|preview|thinking)/i.test(n))
-      .sort((x, y) => (/lite/i.test(x) ? 1 : 0) - (/lite/i.test(y) ? 1 : 0))
+      .filter(n => /(flash|hydrogen)/i.test(n) && !/(image|tts|audio|live|embed|vision|exp|thinking)/i.test(n))
+      .sort((x, y) => (/lite/i.test(y) ? 1 : 0) - (/lite/i.test(x) ? 1 : 0)) // lite primeiro: costuma ser grátis
       .slice(0, 3);
   } catch (e) { return []; }
 }
@@ -89,7 +90,8 @@ async function perguntarGemini(env, sistema, mensagens) {
     contents: mensagens.map(m => ({ role: m.papel === 'karen' ? 'model' : 'user', parts: [{ text: m.texto }] })),
     generationConfig: { maxOutputTokens: 400, temperature: 0.8 },
   };
-  const comBusca = env.SEM_BUSCA ? null : { ...base, tools: [{ google_search: {} }] }; // busca no Google pra notícias
+  // a busca no Google (notícias) não existe no plano grátis: só liga com COM_BUSCA
+  const comBusca = (env.COM_BUSCA && !env.SEM_BUSCA) ? { ...base, tools: [{ google_search: {} }] } : null;
   const erros = [];
   const testar = async (modelo) => {
     if (comBusca) {
@@ -101,7 +103,8 @@ async function perguntarGemini(env, sistema, mensagens) {
     return r2.texto !== undefined ? r2.texto : null;
   };
 
-  const primeiros = env.MODELO ? [env.MODELO] : ['gemini-flash-latest'];
+  // modelos do plano grátis (nov/2026), do melhor pro mais simples
+  const primeiros = env.MODELO ? [env.MODELO] : ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
   for (const m of primeiros) { const t = await testar(m); if (t !== null) return t; }
   if (!env.MODELO) {
     for (const m of await descobrirModelos(env)) {
