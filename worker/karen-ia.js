@@ -84,14 +84,8 @@ async function descobrirModelos(env) {
   } catch (e) { return []; }
 }
 
-async function perguntarGemini(env, sistema, mensagens) {
-  const base = {
-    systemInstruction: { parts: [{ text: sistema }] },
-    contents: mensagens.map(m => ({ role: m.papel === 'karen' ? 'model' : 'user', parts: [{ text: m.texto }] })),
-    generationConfig: { maxOutputTokens: 400, temperature: 0.8 },
-  };
-  // a busca no Google (notícias) não existe no plano grátis: só liga com COM_BUSCA
-  const comBusca = (env.COM_BUSCA && !env.SEM_BUSCA) ? { ...base, tools: [{ google_search: {} }] } : null;
+// roda um pedido no Gemini, tentando os modelos do plano grátis até um funcionar
+async function rodarGemini(env, base, comBusca) {
   const erros = [];
   const testar = async (modelo) => {
     if (comBusca) {
@@ -113,6 +107,29 @@ async function perguntarGemini(env, sistema, mensagens) {
     }
   }
   throw new Error('Gemini: ' + (erros.slice(-2).join(' | ') || 'nenhum modelo disponível'));
+}
+
+async function perguntarGemini(env, sistema, mensagens) {
+  const base = {
+    systemInstruction: { parts: [{ text: sistema }] },
+    contents: mensagens.map(m => ({ role: m.papel === 'karen' ? 'model' : 'user', parts: [{ text: m.texto }] })),
+    generationConfig: { maxOutputTokens: 400, temperature: 0.8 },
+  };
+  // a busca no Google (notícias) não existe no plano grátis: só liga com COM_BUSCA
+  const comBusca = (env.COM_BUSCA && !env.SEM_BUSCA) ? { ...base, tools: [{ google_search: {} }] } : null;
+  return rodarGemini(env, base, comBusca);
+}
+
+// transforma o áudio gravado pela Karen em texto (assim o iPhone não pede a permissão de "reconhecimento de fala")
+async function transcreverGemini(env, audioBase64, mime) {
+  const base = {
+    contents: [{ role: 'user', parts: [
+      { text: 'Transcreva exatamente o que a pessoa falou neste áudio, em português do Brasil. Responda só com a transcrição, sem aspas e sem comentários. Se não tiver fala nenhuma, responda vazio.' },
+      { inline_data: { mime_type: mime, data: audioBase64 } },
+    ] }],
+    generationConfig: { maxOutputTokens: 200, temperature: 0 },
+  };
+  return rodarGemini(env, base, null);
 }
 
 async function perguntarClaude(env, sistema, mensagens) {
@@ -154,6 +171,20 @@ export default {
 
     if (!env.KAREN_SENHA || corpo.senha !== env.KAREN_SENHA) return json({ erro: 'senha' }, 401, origem);
     if (!env.GEMINI_API_KEY && !env.ANTHROPIC_API_KEY) return json({ erro: 'sem_chave' }, 500, origem);
+
+    // pedido de transcrição de voz
+    if (typeof corpo.audio === 'string') {
+      if (!env.GEMINI_API_KEY) return json({ erro: 'sem_gemini' }, 400, origem);
+      if (corpo.audio.length > 3000000) return json({ erro: 'audio_grande' }, 413, origem);
+      const mime = (/^audio\/[\w.+-]+/.exec(String(corpo.mime || '')) || ['audio/mp4'])[0];
+      try {
+        const texto = await transcreverGemini(env, corpo.audio, mime);
+        return json({ texto: texto.replace(/^["'“]|["'”]$/g, '').trim() }, 200, origem);
+      } catch (e) {
+        console.log(String(e));
+        return json({ erro: 'ia', detalhe: String(e).slice(0, 200) }, 502, origem);
+      }
+    }
 
     const mensagens = (Array.isArray(corpo.mensagens) ? corpo.mensagens : [])
       .filter(m => m && typeof m.texto === 'string' && m.texto.trim())

@@ -2233,6 +2233,7 @@ body.modo-terra .expr-label{display:none}
       '<label>Senha<input type="password" id="cfgIaSenha" placeholder="a senha do cofre" autocomplete="off"></label>' +
       '<div class="row"><button type="button" id="cfgIaTestar">Testar IA</button><button type="button" id="cfgIaDesligar">Desligar IA</button></div>' +
       '<p id="cfgIaStatus"></p>' +
+      '<label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="cfgVozIA" style="width:auto"> Entender minha voz pela IA (o iPhone não pede permissão toda vez)</label>' +
       '<h3 style="margin-top:14px">IA no celular (grátis)</h3>' +
       '<p>Não precisa de conta. Baixa uns 700 MB uma vez só (use o Wi-Fi). É menos esperta que a de cima e precisa de iPhone com iOS 26 ou mais novo.</p>' +
       '<div class="row"><button type="button" id="cfgLocalBaixar">Baixar IA no celular</button><button type="button" id="cfgLocalApagar">Apagar</button></div>' +
@@ -2240,6 +2241,8 @@ body.modo-terra .expr-label{display:none}
     [c1, c2, c5, c3, c4].forEach(function(c){ settingsView.appendChild(c); });
     var iaUrl = c5.querySelector('#cfgIaUrl'), iaSenha = c5.querySelector('#cfgIaSenha'), iaStatus = c5.querySelector('#cfgIaStatus');
     iaUrl.value = cfg.iaUrl || ''; iaSenha.value = cfg.iaSenha || '';
+    var vozIAbox = c5.querySelector('#cfgVozIA'); vozIAbox.checked = cfg.vozIA !== false;
+    vozIAbox.addEventListener('change', function(){ cfg.vozIA = vozIAbox.checked; vozIAIndisponivel = false; salvarCfg(); });
     iaStatus.textContent = cfg.iaUrl && cfg.iaSenha ? 'Status: IA ligada ✅' : 'Status: IA desligada';
     function salvarIa(){ cfg.iaUrl = iaUrl.value.trim(); cfg.iaSenha = iaSenha.value; salvarCfg(); iaStatus.textContent = cfg.iaUrl && cfg.iaSenha ? 'Status: IA ligada ✅' : 'Status: IA desligada'; }
     iaUrl.addEventListener('change', salvarIa); iaSenha.addEventListener('change', salvarIa);
@@ -2484,15 +2487,110 @@ body.modo-terra .expr-label{display:none}
     falar(resposta, expressaoPara(fala, resposta));
   }
 
+  // ---------- voz pela IA: a Karen grava o áudio e o cofre (Gemini) transcreve ----------
+  // assim o iPhone não pede a permissão de "reconhecimento de fala" toda vez
+  var vozIAIndisponivel = false; // vira true se o cofre for antigo
+  var gravando = null;
+  function usarVozIA(){
+    return !!(cfg.iaUrl && cfg.iaSenha && cfg.vozIA !== false && !vozIAIndisponivel &&
+      window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  }
+  function visualOuvindo(on){
+    micBtn.classList.toggle('on', on);
+    core.classList.toggle('listening', on);
+    if (on){ setExpressao('ouvindo'); setStatus('Ouvindo', true); hint.textContent = 'Pode falar… (toque de novo pra parar)'; }
+  }
+  function gravarComIA(){
+    if (gravando){ gravando.parar(); return; }
+    if (iaOcupada) return;
+    try { synth && synth.cancel(); } catch(e){}
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
+      var tipos = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+      var mime = '';
+      for (var i = 0; i < tipos.length; i++){ if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(tipos[i])){ mime = tipos[i]; break; } }
+      var rec;
+      try { rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+      catch(e){ rec = new MediaRecorder(stream); }
+      var partes = [], ctx = null, timer = null, inicio = Date.now(), ultimaVoz = Date.now(), falou = false;
+      rec.ondataavailable = function(e){ if (e.data && e.data.size) partes.push(e.data); };
+      function parar(){
+        if (!gravando) return;
+        gravando = null;
+        clearInterval(timer); clearTimeout(timer);
+        try { rec.stop(); } catch(e){ terminar(); }
+      }
+      function terminar(){
+        stream.getTracks().forEach(function(t){ t.stop(); });
+        try { ctx && ctx.close(); } catch(e){}
+        visualOuvindo(false);
+        var blob = new Blob(partes, { type: (rec.mimeType || mime || 'audio/mp4').split(';')[0] });
+        if (!falou && blob.size < 4000){ setStatus('Em espera', false); setExpressao('neutro'); hint.textContent = 'Não ouvi nada. Toque e fale de novo.'; return; }
+        transcreverIA(blob);
+      }
+      rec.onstop = terminar;
+      // detecta silêncio pra parar sozinha
+      try {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var an = ctx.createAnalyser(); an.fftSize = 1024;
+        ctx.createMediaStreamSource(stream).connect(an);
+        var buf = new Uint8Array(an.fftSize);
+        timer = setInterval(function(){
+          an.getByteTimeDomainData(buf);
+          var soma = 0;
+          for (var i = 0; i < buf.length; i++){ var v = (buf[i] - 128) / 128; soma += v * v; }
+          var rms = Math.sqrt(soma / buf.length), agora = Date.now();
+          if (rms > 0.035){ falou = true; ultimaVoz = agora; }
+          if ((falou && agora - ultimaVoz > 1500) || agora - inicio > 15000 || (!falou && agora - inicio > 7000)) parar();
+        }, 100);
+      } catch(e){ falou = true; timer = setTimeout(parar, 8000); }
+      gravando = { parar: parar };
+      rec.start(250);
+      visualOuvindo(true);
+    }).catch(function(){
+      hint.textContent = 'Não consegui usar o microfone. Confira a permissão nos Ajustes do Site.';
+      setExpressao('confuso', 2500);
+    });
+  }
+  function transcreverIA(blob){
+    iaOcupada = true;
+    setExpressao('pensando'); setStatus('Pensando', true); hint.textContent = 'Entendendo…';
+    var leitor = new FileReader();
+    leitor.onload = function(){
+      var b64 = String(leitor.result).split(',')[1] || '';
+      fetch(cfg.iaUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senha: cfg.iaSenha, audio: b64, mime: blob.type || 'audio/mp4' }) })
+        .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(x){
+          iaOcupada = false;
+          if (x.ok && x.d.texto){ hint.textContent = 'Toque no botão e fale com a Karen'; responder(x.d.texto); return; }
+          if (x.ok){ setStatus('Em espera', false); setExpressao('confuso', 2500); hint.textContent = 'Não entendi o áudio. Tenta de novo.'; return; }
+          if (x.d && x.d.erro === 'vazio'){ // cofre antigo, que ainda não sabe ouvir
+            vozIAIndisponivel = true;
+            terminarIA('Pra eu entender tua voz sem aquele aviso do iPhone, precisa atualizar o código do cofre. Por enquanto, toque no microfone de novo que eu uso o jeito antigo.');
+            return;
+          }
+          if (x.d && x.d.erro === 'senha'){ terminarIA('A senha da minha IA tá errada. Confere nos Ajustes.'); return; }
+          vozIAIndisponivel = true;
+          terminarIA('Não consegui entender pela IA agora. Toque no microfone de novo que eu uso o jeito antigo.');
+        })
+        .catch(function(){ iaOcupada = false; vozIAIndisponivel = true; terminarIA('Não consegui falar com a minha IA. Toque no microfone de novo que eu uso o jeito antigo.'); });
+    };
+    leitor.readAsDataURL(blob);
+  }
+
   // ---------- voz -> texto ----------
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var recognizing = false;
   var recognition = null;
 
   if (!SR){
-    hint.textContent = 'Seu navegador não tem reconhecimento de voz. Tente no Chrome ou no Safari atualizado.';
-    micBtn.disabled = true;
-    micBtn.style.opacity = '0.4';
+    if (usarVozIA()){
+      micBtn.addEventListener('click', function(){ gravarComIA(); });
+    } else {
+      hint.textContent = 'Seu navegador não tem reconhecimento de voz. Tente no Chrome ou no Safari atualizado.';
+      micBtn.disabled = true;
+      micBtn.style.opacity = '0.4';
+    }
   } else {
     recognition = new SR();
     recognition.lang = 'pt-BR';
@@ -2527,6 +2625,7 @@ body.modo-terra .expr-label{display:none}
     };
 
     micBtn.addEventListener('click', function(){
+      if (usarVozIA()){ gravarComIA(); return; }
       if (recognizing){ recognition.stop(); return; }
       try{
         synth && synth.cancel();

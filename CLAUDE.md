@@ -25,7 +25,7 @@ jogo ativo → contas (`responderConta`) → easter eggs → gírias (`responder
 Antes de tudo, `trocarTuPorVoce` troca tu/vc/cê/contigo/teu/tua por você/seu/sua.
 
 ## Funções
-- Voz (reconhecimento e fala), rosto animado com expressões
+- Voz (reconhecimento e fala), rosto animado com expressões. Com a IA na nuvem, a Karen grava o áudio (MediaRecorder) e o cofre transcreve com o Gemini (`gravarComIA`), pra o iPhone não pedir a permissão de reconhecimento de fala toda vez; se falhar, volta pro SpeechRecognition
 - Lembretes com notificação, agenda, tarefas, timer, gastos, notas, lista de compras
 - Contas (operadores, números por extenso, raiz, potência, porcentagem)
 - Gírias e easter eggs (67, aura, sigma, papo reto, GG, sextou, rizz, NPC, brainrot…)
