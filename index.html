@@ -2387,31 +2387,42 @@ body.modo-terra .expr-label{display:none}
     if (historicoConversa.length > 12) historicoConversa = historicoConversa.slice(-12);
   }
   var iaOcupada = false;
-  function perguntarIA(fala){
-    if (iaOcupada) return;
+  function perguntarIA(fala, tentativa){
+    tentativa = tentativa || 1;
+    if (iaOcupada && tentativa === 1) return;
     iaOcupada = true; iaOcupadaDesde = Date.now();
     setExpressao('pensando');
     setStatus('Pensando', true);
-    hint.textContent = 'Pensando…';
+    hint.textContent = tentativa > 1 ? 'Tentando de novo…' : 'Pensando…';
     var controle = ('AbortController' in window) ? new AbortController() : null;
-    var limite = setTimeout(function(){ if (controle) controle.abort(); }, 40000);
+    var demorou = false;
+    var limite = setTimeout(function(){ demorou = true; if (controle) controle.abort(); }, 40000);
     fetch(cfg.iaUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ senha: cfg.iaSenha, nome: cfg.nome || 'Francisco', mensagens: historicoConversa }),
       signal: controle ? controle.signal : undefined
-    }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+    }).then(function(r){
+        clearTimeout(limite);
+        return r.json().then(function(d){ return { ok: r.ok, d: d }; }, function(){ return { ok: false, d: { erro: 'resposta_estranha', status: r.status } }; });
+      })
       .then(function(x){
         var resposta;
         if (x.ok && x.d.resposta) resposta = x.d.resposta;
         else if (x.d && x.d.erro === 'senha') resposta = 'A senha da minha IA tá errada. Confere nos Ajustes.';
         else if (x.d && x.d.erro === 'origem') resposta = 'Minha IA só funciona no site oficial da Karen.';
         else if (x.d && x.d.erro === 'ia' && x.d.detalhe) resposta = erroIAamigavel(x.d.detalhe);
+        else if (x.d && x.d.erro === 'resposta_estranha' && tentativa < 2){ setTimeout(function(){ perguntarIA(fala, 2); }, 1200); return; }
         else resposta = 'Minha IA não respondeu direito agora. ' + respostaNaoSei();
         terminarIA(resposta);
       })
-      .catch(function(){ terminarIA('Não consegui falar com a minha IA. Confere a internet e tenta de novo.'); })
-      .then(function(){ clearTimeout(limite); });
+      .catch(function(){
+        clearTimeout(limite);
+        if (demorou){ terminarIA('A IA demorou demais pra responder. Tenta perguntar de novo, de um jeito mais curto.'); return; }
+        // falha de conexão: tenta mais uma vez sozinha
+        if (tentativa < 2){ setTimeout(function(){ perguntarIA(fala, 2); }, 1200); return; }
+        terminarIA('Não consegui falar com a minha IA. Confere a internet e tenta de novo.');
+      });
   }
   // ---------- IA dentro do celular (WebLLM, grátis, sem conta) ----------
   var IA_LOCAL_MODELO = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
