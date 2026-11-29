@@ -85,7 +85,7 @@ async function descobrirModelos(env) {
 }
 
 // roda um pedido no Gemini, tentando os modelos do plano grátis até um funcionar
-async function rodarGemini(env, base, comBusca) {
+async function rodarGemini(env, base, comBusca, ordem) {
   const erros = [];
   const testar = async (modelo) => {
     if (comBusca) {
@@ -98,7 +98,7 @@ async function rodarGemini(env, base, comBusca) {
   };
 
   // modelos do plano grátis (nov/2026), do melhor pro mais simples
-  const primeiros = env.MODELO ? [env.MODELO] : ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  const primeiros = env.MODELO ? [env.MODELO] : (ordem || ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']);
   for (const m of primeiros) { const t = await testar(m); if (t !== null) return t; }
   if (!env.MODELO) {
     for (const m of await descobrirModelos(env)) {
@@ -109,15 +109,27 @@ async function rodarGemini(env, base, comBusca) {
   throw new Error('Gemini: ' + (erros.slice(-2).join(' | ') || 'nenhum modelo disponível'));
 }
 
+// pergunta difícil? (explicações, contas, ciência, matéria da escola, perguntas longas)
+function perguntaDificil(texto) {
+  const t = String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (t.length > 90) return true;
+  return /\b(explica|explique|por que|porque|como funciona|qual a diferenca|diferenca entre|compare|resolve|resolva|calcula|calcule|equacao|formula|demonstr|prova que|fisica|quimica|biologia|matematica|historia|geografia|filosofia|redacao|teoria|significa|o que acontece|como (e|seria) possivel|e se)\b/.test(t);
+}
+
 async function perguntarGemini(env, sistema, mensagens) {
+  const ultima = mensagens.length ? mensagens[mensagens.length - 1].texto : '';
+  const dificil = perguntaDificil(ultima);
   const base = {
     systemInstruction: { parts: [{ text: sistema }] },
     contents: mensagens.map(m => ({ role: m.papel === 'karen' ? 'model' : 'user', parts: [{ text: m.texto }] })),
-    generationConfig: { maxOutputTokens: 400, temperature: 0.8 },
+    // limite grande: os modelos novos "pensam" antes de responder, e o pensamento gasta desse limite
+    generationConfig: { maxOutputTokens: dificil ? 4096 : 2048, temperature: dificil ? 0.5 : 0.8 },
   };
+  // pergunta difícil: começa pelo modelo mais esperto dos grátis
+  const ordem = dificil ? ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] : null;
   // a busca no Google (notícias) não existe no plano grátis: só liga com COM_BUSCA
   const comBusca = (env.COM_BUSCA && !env.SEM_BUSCA) ? { ...base, tools: [{ google_search: {} }] } : null;
-  return rodarGemini(env, base, comBusca);
+  return rodarGemini(env, base, comBusca, ordem);
 }
 
 // transforma o áudio gravado pela Karen em texto (assim o iPhone não pede a permissão de "reconhecimento de fala")
@@ -127,7 +139,7 @@ async function transcreverGemini(env, audioBase64, mime) {
       { text: 'Transcreva exatamente o que a pessoa falou neste áudio, em português do Brasil. Responda só com a transcrição, sem aspas e sem comentários. Se não tiver fala nenhuma, responda vazio.' },
       { inline_data: { mime_type: mime, data: audioBase64 } },
     ] }],
-    generationConfig: { maxOutputTokens: 200, temperature: 0 },
+    generationConfig: { maxOutputTokens: 1024, temperature: 0 },
   };
   return rodarGemini(env, base, null);
 }
@@ -148,7 +160,7 @@ async function perguntarClaude(env, sistema, mensagens) {
       'x-api-key': env.ANTHROPIC_API_KEY,
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify({ model: env.MODELO || 'claude-haiku-5-5', max_tokens: 400, system: sistema, messages: msgs }),
+    body: JSON.stringify({ model: env.MODELO || 'claude-haiku-5-5', max_tokens: 1024, system: sistema, messages: msgs }),
   });
   if (!r.ok) throw new Error('Claude: ' + r.status + ' ' + (await r.text()).slice(0, 300));
   const d = await r.json();

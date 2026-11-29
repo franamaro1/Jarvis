@@ -2396,7 +2396,7 @@ body.modo-terra .expr-label{display:none}
     hint.textContent = tentativa > 1 ? 'Tentando de novo…' : 'Pensando…';
     var controle = ('AbortController' in window) ? new AbortController() : null;
     var demorou = false;
-    var limite = setTimeout(function(){ demorou = true; if (controle) controle.abort(); }, 40000);
+    var limite = setTimeout(function(){ demorou = true; if (controle) controle.abort(); }, 60000);
     fetch(cfg.iaUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
