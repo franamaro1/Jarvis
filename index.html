@@ -250,6 +250,12 @@ body.modo-terra .expr-label{display:none}
 .news-item .news-titulo{font-size:15px;line-height:1.35;color:var(--text);margin-top:4px}
 .news-item:active{border-color:var(--accent-dim)}
 
+/* ---------- e-mails ---------- */
+.mail-item{position:relative}
+.mail-item.nao-lida .news-fonte{color:var(--accent)}
+.mail-item.nao-lida::before{content:'';position:absolute;top:14px;right:14px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.mail-trecho{font-size:13px;line-height:1.3;color:var(--muted,var(--accent2));margin-top:4px;opacity:.8}
+
 /* ---------- planeta Terra ---------- */
 #view-earth{padding:0;gap:8px;overflow:hidden}
 .earth-search{display:flex;gap:8px;flex-shrink:0;position:relative}
@@ -295,6 +301,7 @@ body.modo-terra .expr-label{display:none}
 .card button{background:var(--bg2);border:1px solid var(--accent-dim);color:var(--accent2);border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer}
 .card p{margin:0;font-size:12px;color:var(--text-dim);line-height:1.5}
 </style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
@@ -330,6 +337,7 @@ body.modo-terra .expr-label{display:none}
     <div class="tab active" data-tab="chat">Conversa</div>
     <div class="tab" data-tab="today">Hoje</div>
     <div class="tab" data-tab="news">Notícias</div>
+    <div class="tab" data-tab="mail">E-mails</div>
     <div class="tab" data-tab="earth">Terra</div>
     <div class="tab" data-tab="reminders">Lembretes</div>
     <div class="tab" data-tab="cart">Compras</div>
@@ -344,6 +352,8 @@ body.modo-terra .expr-label{display:none}
   <div class="view" id="view-today"></div>
 
   <div class="view" id="view-news"></div>
+
+  <div class="view" id="view-mail"></div>
 
   <div class="view" id="view-earth">
     <div class="earth-search">
@@ -403,7 +413,7 @@ body.modo-terra .expr-label{display:none}
   var statusDot = document.getElementById('statusDot');
   var statusText = document.getElementById('statusText');
   var tabs = document.querySelectorAll('.tab');
-  var views = { chat: chatView, today: document.getElementById('view-today'), news: document.getElementById('view-news'), earth: document.getElementById('view-earth'), reminders: remindersView, expenses: expensesView, cart: cartView, tasks: tasksView, notes: notesView, settings: document.getElementById('view-settings') };
+  var views = { chat: chatView, today: document.getElementById('view-today'), news: document.getElementById('view-news'), mail: document.getElementById('view-mail'), earth: document.getElementById('view-earth'), reminders: remindersView, expenses: expensesView, cart: cartView, tasks: tasksView, notes: notesView, settings: document.getElementById('view-settings') };
 
   tabs.forEach(function(tab){
     tab.addEventListener('click', function(){
@@ -417,6 +427,7 @@ body.modo-terra .expr-label{display:none}
       if (aba === 'earth'){ iniciarGlobo(); setTimeout(ajustarTamanhoGlobo, 350); }
       if (aba === 'today') renderAgenda();
       if (aba === 'news') buscarNoticiasApi(false);
+      if (aba === 'mail'){ if (gmailTokenValido()) buscarEmails(false); else renderEmails(); }
       if (aba === 'settings') renderAjustes();
       tab.scrollIntoView({ block:'nearest', inline:'center', behavior:'smooth' });
     });
@@ -1879,6 +1890,141 @@ body.modo-terra .expr-label{display:none}
     var cache = loadNewsCache();
     if (!cache || !cache.itens || !cache.itens.length) return null;
     return cache.itens.slice(0, 3).map(function(it){ return it.titulo; }).join('; ') + '.';
+  }
+
+  // ---------- e-mails (Gmail, login com Google direto no navegador) ----------
+  // Client ID não é segredo (fica público em apps assim); nunca colocar a "chave secreta" aqui.
+  var GMAIL_CLIENT_ID = '234184787751-4gqqnu5qvkbltj8dqpga8mbp9rjk09bn.apps.googleusercontent.com';
+  var GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+  var GMAIL_TOKEN_KEY = 'jarvis_gmail_token';
+  var GMAIL_CACHE_KEY = 'jarvis_mail_cache';
+  var GMAIL_CACHE_VALIDADE = 2 * 60 * 1000; // 2 minutos
+  var mailView = document.getElementById('view-mail');
+  var gmailTokenClient = null;
+
+  function loadGmailToken(){ try{ return JSON.parse(localStorage.getItem(GMAIL_TOKEN_KEY) || 'null'); }catch(e){ return null; } }
+  function saveGmailToken(obj){ try{ localStorage.setItem(GMAIL_TOKEN_KEY, JSON.stringify(obj)); }catch(e){} }
+  function limparGmailToken(){ try{ localStorage.removeItem(GMAIL_TOKEN_KEY); }catch(e){} try{ localStorage.removeItem(GMAIL_CACHE_KEY); }catch(e){} }
+  function gmailTokenValido(){
+    var t = loadGmailToken();
+    return !!(t && t.access_token && t.expires_at && t.expires_at > Date.now() + 60000);
+  }
+  function loadMailCache(){ try{ return JSON.parse(localStorage.getItem(GMAIL_CACHE_KEY) || 'null'); }catch(e){ return null; } }
+  function saveMailCache(obj){ try{ localStorage.setItem(GMAIL_CACHE_KEY, JSON.stringify(obj)); }catch(e){} }
+
+  function entrarComGoogle(){
+    if (!window.google || !google.accounts || !google.accounts.oauth2){
+      renderEmails(null, false, true, 'Ainda carregando o login do Google... tenta de novo em alguns segundos.');
+      return;
+    }
+    if (!gmailTokenClient){
+      gmailTokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: GMAIL_CLIENT_ID,
+        scope: GMAIL_SCOPE,
+        callback: function(resp){
+          if (resp.error){ renderEmails(null, false, true, 'Não consegui entrar: ' + resp.error); return; }
+          saveGmailToken({ access_token: resp.access_token, expires_at: Date.now() + (Number(resp.expires_in || 3600) * 1000) });
+          buscarEmails(true);
+        },
+      });
+    }
+    gmailTokenClient.requestAccessToken({ prompt: '' });
+  }
+
+  function sairDoGmail(){ limparGmailToken(); renderEmails(); }
+
+  function cabecalho(msg, nome){
+    var h = (msg.payload && msg.payload.headers) || [];
+    var achado = h.find(function(x){ return x.name === nome; });
+    return achado ? achado.value : '';
+  }
+  function limparRemetente(de){
+    var m = /^"?([^"<]*)"?\s*<?/.exec(de || '');
+    var nome = (m && m[1] || de || '').trim();
+    return nome || de || '(sem remetente)';
+  }
+
+  function buscarEmails(forcar){
+    var cache = loadMailCache();
+    var agora = Date.now();
+    if (!forcar && cache && (agora - cache.quando) < GMAIL_CACHE_VALIDADE){ renderEmails(cache.itens); return; }
+    renderEmails(cache ? cache.itens : null, true);
+    var token = loadGmailToken();
+    var headers = { Authorization: 'Bearer ' + token.access_token };
+    fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=12&labelIds=INBOX', { headers: headers })
+      .then(function(r){ if (r.status === 401) throw new Error('401'); return r.json(); })
+      .then(function(d){
+        var msgs = d.messages || [];
+        return Promise.all(msgs.map(function(m){
+          return fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + m.id + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject', { headers: headers })
+            .then(function(r){ return r.json(); });
+        }));
+      })
+      .then(function(lista){
+        var itens = lista.map(function(msg){
+          return {
+            id: msg.id,
+            de: limparRemetente(cabecalho(msg, 'From')),
+            assunto: cabecalho(msg, 'Subject') || '(sem assunto)',
+            trecho: msg.snippet || '',
+            lida: !(msg.labelIds || []).includes('UNREAD'),
+          };
+        });
+        saveMailCache({ quando: agora, itens: itens });
+        renderEmails(itens);
+      })
+      .catch(function(e){
+        if (String(e.message) === '401'){ limparGmailToken(); renderEmails(null, false, false, null, true); return; }
+        renderEmails(cache ? cache.itens : null, false, true);
+      });
+  }
+
+  function renderEmails(itens, carregando, erro, mensagemErro, tokenExpirou){
+    mailView.innerHTML = '';
+    var head = document.createElement('div'); head.className = 'day-head';
+    head.innerHTML = '<span class="d">E-mails</span>';
+    mailView.appendChild(head);
+
+    if (!gmailTokenValido()){
+      var box = document.createElement('div'); box.className = 'empty';
+      box.textContent = tokenExpirou ? 'Sua sessão expirou. Entra de novo com o Google.' : (mensagemErro || 'Entra com sua conta do Google pra ver os e-mails recebidos (só leitura).');
+      mailView.appendChild(box);
+      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'news-refresh'; btn.textContent = 'Entrar com Google';
+      btn.style.margin = '0 auto';
+      btn.addEventListener('click', entrarComGoogle);
+      mailView.appendChild(btn);
+      return;
+    }
+
+    var botoes = document.createElement('div'); botoes.className = 'row'; botoes.style.flexShrink = '0';
+    var atualizar = document.createElement('button'); atualizar.type = 'button'; atualizar.className = 'news-refresh'; atualizar.textContent = 'Atualizar';
+    atualizar.addEventListener('click', function(){ buscarEmails(true); });
+    var sair = document.createElement('button'); sair.type = 'button'; sair.className = 'news-refresh'; sair.textContent = 'Sair';
+    sair.addEventListener('click', sairDoGmail);
+    botoes.appendChild(atualizar); botoes.appendChild(sair);
+    mailView.appendChild(botoes);
+
+    if (carregando){
+      var l = document.createElement('div'); l.className = 'empty'; l.textContent = 'Carregando e-mails...';
+      mailView.appendChild(l); return;
+    }
+    if (erro && (!itens || !itens.length)){
+      var er = document.createElement('div'); er.className = 'empty'; er.textContent = 'Não consegui buscar agora. Toca em Atualizar pra tentar de novo.';
+      mailView.appendChild(er); return;
+    }
+    if (!itens || !itens.length){
+      var em = document.createElement('div'); em.className = 'empty'; em.textContent = 'Nenhum e-mail encontrado na caixa de entrada.';
+      mailView.appendChild(em); return;
+    }
+    itens.forEach(function(it){
+      var row = document.createElement('a'); row.className = 'news-item mail-item' + (it.lida ? '' : ' nao-lida');
+      row.href = 'https://mail.google.com/mail/u/0/#inbox/' + it.id; row.target = '_blank'; row.rel = 'noopener';
+      var de = document.createElement('div'); de.className = 'news-fonte'; de.textContent = it.de;
+      var assunto = document.createElement('div'); assunto.className = 'news-titulo'; assunto.textContent = it.assunto;
+      var trecho = document.createElement('div'); trecho.className = 'mail-trecho'; trecho.textContent = it.trecho;
+      row.appendChild(de); row.appendChild(assunto); row.appendChild(trecho);
+      mailView.appendChild(row);
+    });
   }
 
   function resumoDoDia(data){
