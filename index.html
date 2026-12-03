@@ -240,6 +240,16 @@ body.modo-terra .expr-label{display:none}
 .add-row button{background:var(--panel);border:1px solid var(--accent-dim);color:var(--accent2);border-radius:10px;padding:0 14px;font-size:18px;cursor:pointer}
 .when.alarme{color:var(--accent)}
 
+/* ---------- notícias ---------- */
+.news-refresh{background:var(--panel);border:1px solid var(--accent-dim);color:var(--accent2);border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
+.news-item{
+  display:block;background:var(--panel);border:1px solid var(--border);border-radius:12px;
+  padding:12px 14px;text-decoration:none;
+}
+.news-item .news-fonte{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent2)}
+.news-item .news-titulo{font-size:15px;line-height:1.35;color:var(--text);margin-top:4px}
+.news-item:active{border-color:var(--accent-dim)}
+
 /* ---------- planeta Terra ---------- */
 #view-earth{padding:0;gap:8px;overflow:hidden}
 .earth-search{display:flex;gap:8px;flex-shrink:0;position:relative}
@@ -319,6 +329,7 @@ body.modo-terra .expr-label{display:none}
   <div class="tabs">
     <div class="tab active" data-tab="chat">Conversa</div>
     <div class="tab" data-tab="today">Hoje</div>
+    <div class="tab" data-tab="news">Notícias</div>
     <div class="tab" data-tab="earth">Terra</div>
     <div class="tab" data-tab="reminders">Lembretes</div>
     <div class="tab" data-tab="cart">Compras</div>
@@ -331,6 +342,8 @@ body.modo-terra .expr-label{display:none}
   <div class="view active" id="view-chat"></div>
 
   <div class="view" id="view-today"></div>
+
+  <div class="view" id="view-news"></div>
 
   <div class="view" id="view-earth">
     <div class="earth-search">
@@ -390,7 +403,7 @@ body.modo-terra .expr-label{display:none}
   var statusDot = document.getElementById('statusDot');
   var statusText = document.getElementById('statusText');
   var tabs = document.querySelectorAll('.tab');
-  var views = { chat: chatView, today: document.getElementById('view-today'), earth: document.getElementById('view-earth'), reminders: remindersView, expenses: expensesView, cart: cartView, tasks: tasksView, notes: notesView, settings: document.getElementById('view-settings') };
+  var views = { chat: chatView, today: document.getElementById('view-today'), news: document.getElementById('view-news'), earth: document.getElementById('view-earth'), reminders: remindersView, expenses: expensesView, cart: cartView, tasks: tasksView, notes: notesView, settings: document.getElementById('view-settings') };
 
   tabs.forEach(function(tab){
     tab.addEventListener('click', function(){
@@ -403,6 +416,7 @@ body.modo-terra .expr-label{display:none}
       document.body.classList.toggle('modo-terra', aba === 'earth');
       if (aba === 'earth'){ iniciarGlobo(); setTimeout(ajustarTamanhoGlobo, 350); }
       if (aba === 'today') renderAgenda();
+      if (aba === 'news') buscarNoticiasApi(false);
       if (aba === 'settings') renderAjustes();
       tab.scrollIntoView({ block:'nearest', inline:'center', behavior:'smooth' });
     });
@@ -1802,6 +1816,71 @@ body.modo-terra .expr-label{display:none}
   }
   renderAgenda();
 
+  // ---------- notícias (RSS, via o mesmo cofre da IA) ----------
+  var NEWS_KEY = 'jarvis_noticias_cache';
+  var NEWS_VALIDADE = 15 * 60 * 1000; // 15 minutos
+  var newsView = document.getElementById('view-news');
+  function loadNewsCache(){ try{ return JSON.parse(localStorage.getItem(NEWS_KEY) || 'null'); }catch(e){ return null; } }
+  function saveNewsCache(obj){ try{ localStorage.setItem(NEWS_KEY, JSON.stringify(obj)); }catch(e){} }
+
+  function buscarNoticiasApi(forcar){
+    var cache = loadNewsCache();
+    if (!cfg.iaUrl){ renderNoticias(cache ? cache.itens : null); return; }
+    var agora = Date.now();
+    if (!forcar && cache && (agora - cache.quando) < NEWS_VALIDADE){ renderNoticias(cache.itens); return; }
+    renderNoticias(cache ? cache.itens : null, true);
+    var base = cfg.iaUrl.replace(/\/$/, '');
+    fetch(base + '?noticias=1')
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (!d || !d.itens) throw new Error('vazio');
+        saveNewsCache({ quando: agora, itens: d.itens });
+        renderNoticias(d.itens);
+      })
+      .catch(function(e){ renderNoticias(cache ? cache.itens : null, false, true); });
+  }
+
+  function renderNoticias(itens, carregando, erro){
+    newsView.innerHTML = '';
+    var head = document.createElement('div'); head.className = 'day-head';
+    head.innerHTML = '<span class="d">Notícias</span>';
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'news-refresh'; btn.textContent = 'Atualizar';
+    btn.addEventListener('click', function(){ buscarNoticiasApi(true); });
+    head.appendChild(btn);
+    newsView.appendChild(head);
+
+    if (!cfg.iaUrl){
+      var av = document.createElement('div'); av.className = 'empty';
+      av.textContent = 'Pra ver notícias, configure o cofre da IA na aba Ajustes (é o mesmo endereço usado pra IA de verdade — não precisa de nada pago só pra notícias).';
+      newsView.appendChild(av); return;
+    }
+    if (carregando){
+      var l = document.createElement('div'); l.className = 'empty'; l.textContent = 'Carregando notícias...';
+      newsView.appendChild(l); return;
+    }
+    if (erro && (!itens || !itens.length)){
+      var er = document.createElement('div'); er.className = 'empty'; er.textContent = 'Não consegui buscar agora. Toque em Atualizar pra tentar de novo.';
+      newsView.appendChild(er); return;
+    }
+    if (!itens || !itens.length){
+      var em = document.createElement('div'); em.className = 'empty'; em.textContent = 'Nenhuma notícia encontrada agora.';
+      newsView.appendChild(em); return;
+    }
+    itens.forEach(function(it){
+      var row = document.createElement('a'); row.className = 'news-item'; row.href = it.link; row.target = '_blank'; row.rel = 'noopener';
+      var fonte = document.createElement('div'); fonte.className = 'news-fonte'; fonte.textContent = it.fonte;
+      var titulo = document.createElement('div'); titulo.className = 'news-titulo'; titulo.textContent = it.titulo;
+      row.appendChild(fonte); row.appendChild(titulo);
+      newsView.appendChild(row);
+    });
+  }
+
+  function resumoNoticias(){
+    var cache = loadNewsCache();
+    if (!cache || !cache.itens || !cache.itens.length) return null;
+    return cache.itens.slice(0, 3).map(function(it){ return it.titulo; }).join('; ') + '.';
+  }
+
   function resumoDoDia(data){
     var lista = atividadesDe(data).filter(function(a){ return !a.feita; });
     var quando = data === hojeISO() ? 'hoje' : 'amanhã';
@@ -2440,7 +2519,26 @@ body.modo-terra .expr-label{display:none}
   }
   function pareceNoticia(fala){
     var t = semAcento(fala);
-    return /\b(noticia|noticias|aconteceu|ontem|hoje|agora|esta semana|essa semana|placar|resultado do jogo|quem ganhou|quem venceu|vai chover|previsao|clima|temperatura|lancamento|proximo filme|quando sai|quando estreia|preco|cotacao|dolar|eleicao|campeonato|tabela do)\b/.test(t);
+    return /\b(aconteceu|ontem|hoje|agora|esta semana|essa semana|placar|resultado do jogo|quem ganhou|quem venceu|vai chover|previsao|clima|temperatura|lancamento|proximo filme|quando sai|quando estreia|preco|cotacao|dolar|eleicao|campeonato|tabela do)\b/.test(t);
+  }
+  // pedido direto de notícias/manchetes: responde com a aba Notícias (RSS), sem precisar da IA
+  function pareceManchetes(fala){
+    var t = semAcento(fala);
+    return /\b(noticia|noticias|manchete|manchetes|novidades)\b/.test(t) || /o que (esta|ta) acontecendo/.test(t);
+  }
+  function responderManchetes(){
+    exprResposta = 'neutro';
+    var msg;
+    if (!cfg.iaUrl){
+      msg = 'Pra eu buscar notícias, configure o cofre da IA na aba Ajustes. É de graça, o mesmo endereço que já liga minha IA.';
+    } else {
+      var resumo = resumoNoticias();
+      msg = resumo ? ('Olha o que achei: ' + resumo + ' Dá uma olhada na aba Notícias pra ver mais.')
+                   : 'Deixa eu buscar... dá uma olhada na aba Notícias em alguns segundos.';
+      buscarNoticiasApi(false);
+    }
+    ultimaRespostaKaren = msg; guardarHistorico('karen', msg);
+    falar(msg, resumo ? 'feliz' : 'neutro');
   }
   function perguntarIALocal(){
     if (iaOcupada) return;
@@ -2572,6 +2670,7 @@ body.modo-terra .expr-label{display:none}
     exprResposta = null;
     guardarHistorico('voce', fala);
     if (!jogo && pareceClima(fala)){ responderClima(fala); return; }
+    if (!jogo && pareceManchetes(fala)){ responderManchetes(); return; }
     var resposta = responderA(trocarTuPorVoce(fala));
     if (resposta === SEM_RESPOSTA){
       if (cfg.iaUrl && cfg.iaSenha){ perguntarIA(fala); return; }

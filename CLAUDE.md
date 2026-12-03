@@ -27,6 +27,7 @@ Antes de tudo, `trocarTuPorVoce` troca tu/vc/cê/contigo/teu/tua por você/seu/s
 ## Funções
 - Voz (reconhecimento e fala), rosto animado com expressões. Com a IA na nuvem, a Karen grava o áudio (MediaRecorder) e o cofre transcreve com o Gemini (`gravarComIA`), pra o iPhone não pedir a permissão de reconhecimento de fala toda vez; se falhar, volta pro SpeechRecognition
 - Lembretes com notificação, agenda, tarefas, timer, gastos, notas, lista de compras
+- Notícias (aba "Notícias"): o cofre (`worker/karen-ia.js`) busca uns feeds RSS grátis (`FEEDS_NOTICIAS`, sem chave nenhuma) com `GET cfg.iaUrl + '?noticias=1'` e devolve `{itens:[{titulo,link,fonte,data}]}`. Funciona mesmo sem `GEMINI_API_KEY`/`ANTHROPIC_API_KEY`, só precisa do endereço do cofre configurado. Cache de 15 min no `localStorage` (`jarvis_noticias_cache`). Pedir "Karen, quais as notícias" na conversa chama `responderManchetes()`, que fala um resumo e manda abrir a aba
 - Contas (operadores, números por extenso, raiz, potência, porcentagem)
 - Gírias e easter eggs (67, aura, sigma, papo reto, GG, sextou, rizz, NPC, brainrot…)
 - Heróis da Marvel e famosos (esportes, música, internet, ciência)
@@ -43,3 +44,11 @@ O histórico das últimas ~12 mensagens vai junto (`historicoConversa`).
 
 ## Ideias pendentes
 Voz feminina por padrão, mais jogos (quiz, forca, charadas), visual novo, IA maior no celular (3B), pulseira ESP32 (sem Bluetooth no Safari do iPhone).
+
+## Gmail (planejado, ainda não implementado)
+O Francisco quer uma aba de e-mails de verdade (Gmail). Vai precisar de:
+1. Um Google Cloud Project (o Francisco cria, com login Google próprio) com a Gmail API ligada e uma tela de consentimento OAuth em modo "Testing" (não precisa de verificação do Google pra uso só dele).
+2. Um OAuth Client ID do tipo "Web application", **sem client secret no app** (fluxo Authorization Code + PKCE, ou Google Identity Services), porque o repositório é público.
+3. O token de acesso guardado só no navegador (localStorage), nunca commitado.
+4. Escopo mínimo: `gmail.readonly` (só ler, não precisa de escrita).
+Combinamos de orientar o Francisco a criar o projeto/credencial (com os pais cientes, já que acessa a conta de e-mail de verdade dele) antes de implementar o código da aba.

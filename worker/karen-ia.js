@@ -17,6 +17,56 @@ const ORIGENS_PERMITIDAS = [
 const MAX_MENSAGENS = 12;   // quanto da conversa a IA lembra
 const MAX_CARACTERES = 600; // tamanho máximo de cada mensagem
 
+// ---------- notícias (RSS grátis, sem chave nenhuma) ----------
+// Pra trocar as fontes, só mudar esta lista (nome e o endereço do feed RSS).
+const FEEDS_NOTICIAS = [
+  { fonte: 'TecMundo', url: 'https://www.tecmundo.com.br/rss' },
+  { fonte: 'Olhar Digital', url: 'https://olhardigital.com.br/feed/' },
+  { fonte: 'G1 Tecnologia', url: 'https://g1.globo.com/rss/g1/tecnologia/' },
+  { fonte: 'G1', url: 'https://g1.globo.com/rss/g1/' },
+];
+
+function limparTextoRss(s) {
+  s = String(s || '');
+  const cdata = /<!\[CDATA\[([\s\S]*?)\]\]>/.exec(s);
+  if (cdata) s = cdata[1];
+  return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/<[^>]+>/g, '').trim();
+}
+
+function extrairItensRss(xml, fonte) {
+  const itens = [];
+  const blocos = xml.split(/<item[\s>]/i).slice(1);
+  for (const b of blocos) {
+    const titulo = /<title>([\s\S]*?)<\/title>/i.exec(b);
+    const link = /<link>([\s\S]*?)<\/link>/i.exec(b);
+    const data = /<pubDate>([\s\S]*?)<\/pubDate>/i.exec(b);
+    if (!titulo || !link) continue;
+    itens.push({
+      titulo: limparTextoRss(titulo[1]).slice(0, 180),
+      link: limparTextoRss(link[1]),
+      fonte,
+      data: data ? limparTextoRss(data[1]) : null,
+    });
+    if (itens.length >= 8) break;
+  }
+  return itens;
+}
+
+// busca todos os feeds em paralelo; um feed que falhar não derruba os outros
+async function buscarNoticias() {
+  const resultados = await Promise.all(FEEDS_NOTICIAS.map(async (f) => {
+    try {
+      const r = await fetch(f.url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KarenNewsBot/1.0)' } });
+      if (!r.ok) return [];
+      return extrairItensRss(await r.text(), f.fonte);
+    } catch (e) { return []; }
+  }));
+  const todas = resultados.flat();
+  todas.sort((a, b) => new Date(b.data || 0) - new Date(a.data || 0));
+  return todas.slice(0, 20);
+}
+
 function instrucoes(nome, agora) {
   return [
     'Você é a Karen, uma assistente pessoal de voz, simpática e bem-humorada, que roda no celular do ' + nome + '.',
@@ -174,7 +224,19 @@ export default {
     const origemResposta = origemOk ? origem : ORIGENS_PERMITIDAS[0];
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origemResposta) });
-    if (request.method === 'GET') return new Response('Cofre da Karen funcionando. ✅', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    if (request.method === 'GET') {
+      const url = new URL(request.url);
+      if (url.searchParams.has('noticias')) {
+        if (!origemOk) return json({ erro: 'origem' }, 403, origemResposta);
+        try {
+          return json({ itens: await buscarNoticias() }, 200, origemResposta);
+        } catch (e) {
+          console.log(String(e));
+          return json({ erro: 'noticias', detalhe: String(e).slice(0, 200) }, 502, origemResposta);
+        }
+      }
+      return new Response('Cofre da Karen funcionando. ✅', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
     if (request.method !== 'POST') return json({ erro: 'metodo' }, 405, origemResposta);
     if (!origemOk) return json({ erro: 'origem' }, 403, origemResposta);
 
