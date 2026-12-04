@@ -20,10 +20,12 @@ const MAX_CARACTERES = 600; // tamanho máximo de cada mensagem
 // ---------- notícias (RSS grátis, sem chave nenhuma) ----------
 // Pra trocar as fontes, só mudar esta lista (nome e o endereço do feed RSS).
 const FEEDS_NOTICIAS = [
-  { fonte: 'TecMundo', url: 'https://www.tecmundo.com.br/rss' },
-  { fonte: 'Olhar Digital', url: 'https://olhardigital.com.br/feed/' },
-  { fonte: 'G1 Tecnologia', url: 'https://g1.globo.com/rss/g1/tecnologia/' },
-  { fonte: 'G1', url: 'https://g1.globo.com/rss/g1/' },
+  { fonte: 'Omelete', url: 'https://www.omelete.com.br/feed' },        // Marvel, CCXP, cinema, séries
+  { fonte: 'Jovem Nerd', url: 'https://jovemnerd.com.br/feed/' },      // Marvel, CCXP, cultura nerd
+  { fonte: 'Adrenaline', url: 'https://www.adrenaline.com.br/feed/' }, // jogos
+  { fonte: 'TecMundo Voxel', url: 'https://www.tecmundo.com.br/rss/voxel' }, // jogos
+  { fonte: 'ESPN Brasil', url: 'https://www.espn.com.br/rss/futebol/noticias' }, // futebol
+  { fonte: 'G1 Futebol', url: 'https://g1.globo.com/rss/g1/futebol/' }, // futebol (reforço, caso o da ESPN falhe)
 ];
 
 function limparTextoRss(s) {
@@ -32,6 +34,22 @@ function limparTextoRss(s) {
   if (cdata) s = cdata[1];
   return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/<[^>]+>/g, '').trim();
+}
+
+// tenta achar uma foto da notícia: <enclosure>, <media:content>/<media:thumbnail>, ou a 1ª <img> da descrição
+function extrairImagemRss(b) {
+  let m = /<enclosure[^>]*\burl="([^"]+)"[^>]*\/?>/i.exec(b);
+  if (m && /image/i.test(m[0])) return m[1];
+  m = /<media:content[^>]*\burl="([^"]+)"/i.exec(b);
+  if (m) return m[1];
+  m = /<media:thumbnail[^>]*\burl="([^"]+)"/i.exec(b);
+  if (m) return m[1];
+  const desc = /<(?:description|content:encoded)>([\s\S]*?)<\/(?:description|content:encoded)>/i.exec(b);
+  if (desc) {
+    const img = /<img[^>]*\bsrc="([^"]+)"/i.exec(desc[1]);
+    if (img) return img[1];
+  }
+  return null;
 }
 
 function extrairItensRss(xml, fonte) {
@@ -47,6 +65,7 @@ function extrairItensRss(xml, fonte) {
       link: limparTextoRss(link[1]),
       fonte,
       data: data ? limparTextoRss(data[1]) : null,
+      imagem: extrairImagemRss(b),
     });
     if (itens.length >= 8) break;
   }

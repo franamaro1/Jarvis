@@ -249,6 +249,9 @@ body.modo-terra .expr-label{display:none}
 .news-item .news-fonte{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent2)}
 .news-item .news-titulo{font-size:15px;line-height:1.35;color:var(--text);margin-top:4px}
 .news-item:active{border-color:var(--accent-dim)}
+.news-item.com-foto{display:flex;gap:12px;align-items:center;padding:10px}
+.news-item.com-foto .news-foto{width:84px;height:84px;border-radius:9px;object-fit:cover;flex-shrink:0;background:var(--border)}
+.news-item.com-foto .news-texto{min-width:0}
 
 /* ---------- e-mails ---------- */
 .mail-item{position:relative}
@@ -1876,10 +1879,17 @@ body.modo-terra .expr-label{display:none}
       newsView.appendChild(em); return;
     }
     itens.forEach(function(it){
-      var row = document.createElement('a'); row.className = 'news-item'; row.href = it.link; row.target = '_blank'; row.rel = 'noopener';
+      var row = document.createElement('a'); row.className = 'news-item' + (it.imagem ? ' com-foto' : ''); row.href = it.link; row.target = '_blank'; row.rel = 'noopener';
+      if (it.imagem){
+        var foto = document.createElement('img'); foto.className = 'news-foto'; foto.loading = 'lazy'; foto.src = it.imagem; foto.alt = '';
+        foto.addEventListener('error', function(){ row.classList.remove('com-foto'); foto.remove(); });
+        row.appendChild(foto);
+      }
+      var texto = document.createElement('div'); texto.className = 'news-texto';
       var fonte = document.createElement('div'); fonte.className = 'news-fonte'; fonte.textContent = it.fonte;
       var titulo = document.createElement('div'); titulo.className = 'news-titulo'; titulo.textContent = it.titulo;
-      row.appendChild(fonte); row.appendChild(titulo);
+      texto.appendChild(fonte); texto.appendChild(titulo);
+      row.appendChild(texto);
       newsView.appendChild(row);
     });
   }
