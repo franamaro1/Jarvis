@@ -400,6 +400,9 @@ body.modo-terra .expr-label{display:none}
         </div>
         <div class="relatorio-lista">
           <div class="relatorio-linha"><span class="lbl">Lembretes criados</span><span class="num" id="relLembretes">0</span></div>
+          <div class="relatorio-linha"><span class="lbl">Compromissos essa semana</span><span class="num" id="relCompromissos">0</span></div>
+          <div class="relatorio-linha"><span class="lbl">Conversas com a Karen</span><span class="num" id="relConversas">0</span></div>
+          <div class="relatorio-linha"><span class="lbl">Sua aura da semana</span><span class="num" id="relAura">+0</span></div>
         </div>
         <p class="relatorio-frase" id="relatorioFrase"></p>
       </div>
@@ -1894,6 +1897,7 @@ body.modo-terra .expr-label{display:none}
       .sort(function(a, b){ return (a.hora || '99') < (b.hora || '99') ? -1 : 1; });
   }
   function renderAgenda(){
+    renderRelatorioLado();
     todayView.innerHTML = '';
     var hoje = new Date();
     var head = document.createElement('div'); head.className = 'day-head';
@@ -2817,6 +2821,29 @@ body.modo-terra .expr-label{display:none}
     var t = semAcento(fala);
     return /\b(relatorio|balanco da semana)\b/.test(t) || /resumo da semana/.test(t) || /como foi (a )?minha semana/.test(t);
   }
+  // guarda só a data/hora de cada vez que você fala com a Karen, pra contar quantas conversas teve na semana
+  var INTERACOES_KEY = 'jarvis_interacoes';
+  function registrarInteracao(){
+    try{
+      var raw = localStorage.getItem(INTERACOES_KEY);
+      var lista = raw ? JSON.parse(raw) : [];
+      lista.push(Date.now());
+      var limite = Date.now() - 30 * 24 * 60 * 60 * 1000; // guarda só os últimos 30 dias
+      lista = lista.filter(function(t){ return t >= limite; });
+      localStorage.setItem(INTERACOES_KEY, JSON.stringify(lista));
+    }catch(e){}
+  }
+  function loadInteracoes(){
+    try{ return JSON.parse(localStorage.getItem(INTERACOES_KEY) || '[]'); }catch(e){ return []; }
+  }
+  // número de "aura" que muda toda semana, só por brincadeira (estável a semana inteira)
+  function auraDaSemana(){
+    var opcoes = ['500', '1000', '6700', '9999', '12 mil', '1 milhão', 'infinita ✨'];
+    var hoje = new Date();
+    var inicioAno = new Date(hoje.getFullYear(), 0, 1);
+    var semana = Math.floor((hoje - inicioAno) / (7 * 24 * 60 * 60 * 1000));
+    return opcoes[(semana + hoje.getFullYear()) % opcoes.length];
+  }
   // calcula os números da semana uma vez só, usado na fala e no cartão do lado
   function calcularRelatorioSemana(){
     var seteDias = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -2828,17 +2855,29 @@ body.modo-terra .expr-label{display:none}
     var gastosSemana = loadGastos().filter(naSemana);
     var totalGasto = gastosSemana.reduce(function(soma, g){ return soma + g.valor; }, 0);
     var notas = loadNotas().filter(naSemana).length;
+    var compromissos = loadAgenda().filter(function(a){ return a.data >= hojeISO() && a.data <= maisDias(6); }).length;
+    var conversas = loadInteracoes().filter(function(t){ return t >= seteDias; }).length;
 
-    return { tarefas: tarefas.length, tarefasFeitas: tarefasFeitas, lembretes: lembretes, totalGasto: totalGasto, temGasto: gastosSemana.length > 0, notas: notas };
+    return {
+      tarefas: tarefas.length, tarefasFeitas: tarefasFeitas, lembretes: lembretes,
+      totalGasto: totalGasto, temGasto: gastosSemana.length > 0, notas: notas,
+      compromissos: compromissos, conversas: conversas, aura: auraDaSemana()
+    };
   }
   function renderRelatorioLado(){
     var r = calcularRelatorioSemana();
     var elLembretes = document.getElementById('relLembretes');
     var elGastos = document.getElementById('relGastos');
+    var elCompromissos = document.getElementById('relCompromissos');
+    var elConversas = document.getElementById('relConversas');
+    var elAura = document.getElementById('relAura');
     var elFrase = document.getElementById('relatorioFrase');
     if (!elGastos) return;
     elLembretes.textContent = String(r.lembretes);
     elGastos.textContent = r.temGasto ? formatarReais(r.totalGasto).replace('R$ ', 'R$') : 'R$0';
+    if (elCompromissos) elCompromissos.textContent = String(r.compromissos);
+    if (elConversas) elConversas.textContent = String(r.conversas);
+    if (elAura) elAura.textContent = '+' + r.aura;
     if (elFrase){
       elFrase.textContent = r.temGasto
         ? ('Você gastou ' + formatarReais(r.totalGasto) + ' e criou ' + r.lembretes + ' lembrete' + (r.lembretes === 1 ? '' : 's') + ' essa semana.')
@@ -2995,6 +3034,8 @@ body.modo-terra .expr-label{display:none}
     addLine('Você', fala);
     exprResposta = null;
     guardarHistorico('voce', fala);
+    registrarInteracao();
+    renderRelatorioLado();
     var foiClimaAntes = ultimoFoiClima;
     ultimoFoiClima = false;
     if (!jogo && (pareceClima(fala) || (foiClimaAntes && pareceClimaContinuacao(fala)))){ ultimoFoiClima = true; responderClima(fala); return; }
