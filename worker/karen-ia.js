@@ -19,13 +19,16 @@ const MAX_CARACTERES = 600; // tamanho máximo de cada mensagem
 
 // ---------- notícias (RSS grátis, sem chave nenhuma) ----------
 // Pra trocar as fontes, só mudar esta lista (nome e o endereço do feed RSS).
+// Omelete e Jovem Nerd não têm RSS próprio e ESPN/G1-futebol não estavam
+// trazendo nada (por isso só apareciam notícias de jogos) — troquei pelas
+// buscas do Google Notícias, que sempre funcionam e trazem fonte de verdade
+// por notícia (ver extrairFonteRss). Adrenaline e TecMundo Voxel continuam
+// porque já vêm com fotos ótimas.
 const FEEDS_NOTICIAS = [
-  { fonte: 'Omelete', url: 'https://www.omelete.com.br/feed' },        // Marvel, CCXP, cinema, séries
-  { fonte: 'Jovem Nerd', url: 'https://jovemnerd.com.br/feed/' },      // Marvel, CCXP, cultura nerd
-  { fonte: 'Adrenaline', url: 'https://www.adrenaline.com.br/feed/' }, // jogos
+  { fonte: 'Adrenaline', url: 'https://www.adrenaline.com.br/feed/' },       // jogos
   { fonte: 'TecMundo Voxel', url: 'https://www.tecmundo.com.br/rss/voxel' }, // jogos
-  { fonte: 'ESPN Brasil', url: 'https://www.espn.com.br/rss/futebol/noticias' }, // futebol
-  { fonte: 'G1 Futebol', url: 'https://g1.globo.com/rss/g1/futebol/' }, // futebol (reforço, caso o da ESPN falhe)
+  { fonte: 'Google Notícias', url: 'https://news.google.com/rss/search?q=Marvel+OR+CCXP&hl=pt-BR&gl=BR&ceid=BR:pt-BR' }, // Marvel/CCXP
+  { fonte: 'Google Notícias', url: 'https://news.google.com/rss/search?q=futebol+brasileiro&hl=pt-BR&gl=BR&ceid=BR:pt-BR' }, // futebol
 ];
 
 function limparTextoRss(s) {
@@ -52,6 +55,14 @@ function extrairImagemRss(b) {
   return null;
 }
 
+// o Google Notícias marca a fonte de cada notícia com <source>; usa ela
+// quando existir (mais informativo que repetir sempre "Google Notícias")
+function extrairFonteRss(b, fallback) {
+  const m = /<source[^>]*>([\s\S]*?)<\/source>/i.exec(b);
+  if (m) { const t = limparTextoRss(m[1]); if (t) return t; }
+  return fallback;
+}
+
 function extrairItensRss(xml, fonte) {
   const itens = [];
   const blocos = xml.split(/<item[\s>]/i).slice(1);
@@ -63,7 +74,7 @@ function extrairItensRss(xml, fonte) {
     itens.push({
       titulo: limparTextoRss(titulo[1]).slice(0, 180),
       link: limparTextoRss(link[1]),
-      fonte,
+      fonte: extrairFonteRss(b, fonte),
       data: data ? limparTextoRss(data[1]) : null,
       imagem: extrairImagemRss(b),
     });
