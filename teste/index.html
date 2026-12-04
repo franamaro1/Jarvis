@@ -399,7 +399,7 @@ body.modo-terra .expr-label{display:none}
       </div>
       <div class="relatorio-page" id="relatorioPage">
         <div class="relatorio-head">
-          <span class="relatorio-eyebrow">Últimos 7 dias</span>
+          <span class="relatorio-eyebrow">Essa semana</span>
           <h2>Relatório</h2>
         </div>
         <div class="relatorio-mapa">
@@ -2878,10 +2878,20 @@ body.modo-terra .expr-label{display:none}
     var semana = Math.floor((hoje - inicioAno) / (7 * 24 * 60 * 60 * 1000));
     return opcoes[(semana + hoje.getFullYear()) % opcoes.length];
   }
+  // meia-noite da segunda-feira dessa semana: é daqui que o Relatório conta pra frente,
+  // então ele zera de verdade quando vira a semana (não fica "escorregando" dia a dia)
+  function inicioDaSemana(){
+    var hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    var diaSemana = hoje.getDay(); // 0=domingo, 1=segunda... 6=sábado
+    var voltarDias = diaSemana === 0 ? 6 : diaSemana - 1;
+    hoje.setDate(hoje.getDate() - voltarDias);
+    return hoje.getTime();
+  }
   // calcula os números da semana uma vez só, usado na fala e no cartão do lado
   function calcularRelatorioSemana(){
-    var seteDias = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    function naSemana(item){ return new Date(item.criadoEm).getTime() >= seteDias; }
+    var inicioSemana = inicioDaSemana();
+    function naSemana(item){ return new Date(item.criadoEm).getTime() >= inicioSemana; }
 
     var tarefas = loadTasks().filter(naSemana);
     var tarefasFeitas = tarefas.filter(function(tsk){ return tsk.feita; }).length;
@@ -2890,7 +2900,7 @@ body.modo-terra .expr-label{display:none}
     var totalGasto = gastosSemana.reduce(function(soma, g){ return soma + g.valor; }, 0);
     var notas = loadNotas().filter(naSemana).length;
     var compromissos = loadAgenda().filter(function(a){ return a.data >= hojeISO() && a.data <= maisDias(6); }).length;
-    var conversas = loadInteracoes().filter(function(t){ return t >= seteDias; }).length;
+    var conversas = loadInteracoes().filter(function(t){ return t >= inicioSemana; }).length;
 
     return {
       tarefas: tarefas.length, tarefasFeitas: tarefasFeitas, lembretes: lembretes,
