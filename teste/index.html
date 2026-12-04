@@ -84,8 +84,6 @@ body{
 }
 .relatorio-hero .lbl{font-size:11px;color:var(--text-dim);letter-spacing:.5px;text-transform:uppercase}
 .relatorio-hero .num{font-size:28px;font-weight:700;color:var(--accent2);font-variant-numeric:tabular-nums}
-.relatorio-barra{height:7px;border-radius:5px;background:var(--border);overflow:hidden}
-.relatorio-barra-fill{height:100%;width:0%;background:var(--accent2);border-radius:5px;transition:width .5s ease}
 .relatorio-lista{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:2px 16px}
 .relatorio-linha{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)}
 .relatorio-linha:last-child{border-bottom:none}
@@ -382,6 +380,7 @@ body.modo-terra .expr-label{display:none}
     <div class="tab" data-tab="mail">E-mails</div>
     <div class="tab" data-tab="earth">Terra</div>
     <div class="tab" data-tab="reminders">Lembretes</div>
+    <div class="tab" data-tab="expenses">Gastos</div>
     <div class="tab" data-tab="settings">Ajustes</div>
   </div>
 
@@ -396,14 +395,11 @@ body.modo-terra .expr-label{display:none}
           <h2>Relatório</h2>
         </div>
         <div class="relatorio-hero">
-          <span class="lbl">tarefas concluídas</span>
-          <span class="num" id="relTarefas">0/0</span>
-          <div class="relatorio-barra"><div class="relatorio-barra-fill" id="relBarra"></div></div>
+          <span class="lbl">gastos da semana</span>
+          <span class="num" id="relGastos">R$0</span>
         </div>
         <div class="relatorio-lista">
           <div class="relatorio-linha"><span class="lbl">Lembretes criados</span><span class="num" id="relLembretes">0</span></div>
-          <div class="relatorio-linha"><span class="lbl">Gastos</span><span class="num" id="relGastos">R$0</span></div>
-          <div class="relatorio-linha"><span class="lbl">Notas</span><span class="num" id="relNotas">0</span></div>
         </div>
         <p class="relatorio-frase" id="relatorioFrase"></p>
       </div>
@@ -2837,22 +2833,16 @@ body.modo-terra .expr-label{display:none}
   }
   function renderRelatorioLado(){
     var r = calcularRelatorioSemana();
-    var elTarefas = document.getElementById('relTarefas');
-    var elBarra = document.getElementById('relBarra');
     var elLembretes = document.getElementById('relLembretes');
     var elGastos = document.getElementById('relGastos');
-    var elNotas = document.getElementById('relNotas');
     var elFrase = document.getElementById('relatorioFrase');
-    if (!elTarefas) return;
-    elTarefas.textContent = r.tarefasFeitas + '/' + r.tarefas;
-    if (elBarra) elBarra.style.width = (r.tarefas ? Math.round(r.tarefasFeitas / r.tarefas * 100) : 0) + '%';
+    if (!elGastos) return;
     elLembretes.textContent = String(r.lembretes);
     elGastos.textContent = r.temGasto ? formatarReais(r.totalGasto).replace('R$ ', 'R$') : 'R$0';
-    elNotas.textContent = String(r.notas);
     if (elFrase){
-      elFrase.textContent = r.tarefas
-        ? ('Você concluiu ' + r.tarefasFeitas + ' de ' + r.tarefas + ' tarefa' + (r.tarefas === 1 ? '' : 's') + ' essa semana.' + (r.tarefasFeitas === r.tarefas ? ' Mandou bem! 🎉' : ''))
-        : 'Nenhuma tarefa nova essa semana.';
+      elFrase.textContent = r.temGasto
+        ? ('Você gastou ' + formatarReais(r.totalGasto) + ' e criou ' + r.lembretes + ' lembrete' + (r.lembretes === 1 ? '' : 's') + ' essa semana.')
+        : (r.lembretes ? ('Nenhum gasto essa semana, mas ' + r.lembretes + ' lembrete' + (r.lembretes === 1 ? '' : 's') + ' criado' + (r.lembretes === 1 ? '' : 's') + '.') : 'Semana tranquila: nenhum gasto nem lembrete novo.');
     }
   }
   function responderRelatorio(){
