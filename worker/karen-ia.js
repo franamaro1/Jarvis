@@ -83,14 +83,28 @@ function extrairItensRss(xml, fonte) {
   return itens;
 }
 
-// busca todos os feeds em paralelo; um feed que falhar não derruba os outros
-async function buscarNoticias() {
+// alguns sites bloqueiam quem se identifica como "robô" — usa um identificador de navegador de verdade
+const USER_AGENT_NOTICIAS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
+
+// busca todos os feeds em paralelo; um feed que falhar não derruba os outros.
+// quando `relatorio` é passado, cada feed também anota o que aconteceu nele
+// (pra diagnosticar um feed que não traz nada: ver ?noticias=1&debug=1)
+async function buscarNoticias(relatorio) {
   const resultados = await Promise.all(FEEDS_NOTICIAS.map(async (f) => {
     try {
-      const r = await fetch(f.url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KarenNewsBot/1.0)' } });
-      if (!r.ok) return [];
-      return extrairItensRss(await r.text(), f.fonte);
-    } catch (e) { return []; }
+      const r = await fetch(f.url, { headers: { 'User-Agent': USER_AGENT_NOTICIAS, 'Accept': 'application/rss+xml, application/xml, text/xml, */*' } });
+      if (!r.ok) {
+        if (relatorio) relatorio.push({ fonte: f.fonte, url: f.url, status: r.status, itens: 0 });
+        return [];
+      }
+      const texto = await r.text();
+      const itens = extrairItensRss(texto, f.fonte);
+      if (relatorio) relatorio.push({ fonte: f.fonte, url: f.url, status: r.status, itens: itens.length, trecho: itens.length ? undefined : texto.slice(0, 200) });
+      return itens;
+    } catch (e) {
+      if (relatorio) relatorio.push({ fonte: f.fonte, url: f.url, erro: String(e).slice(0, 200) });
+      return [];
+    }
   }));
   const todas = resultados.flat();
   todas.sort((a, b) => new Date(b.data || 0) - new Date(a.data || 0));
@@ -257,8 +271,17 @@ export default {
     if (request.method === 'GET') {
       const url = new URL(request.url);
       if (url.searchParams.has('noticias')) {
-        if (!origemOk) return json({ erro: 'origem' }, 403, origemResposta);
+        // ?noticias=1&debug=1 : abre direto no navegador (sem precisar do app) pra ver
+        // feed por feed o que aconteceu (status, quantos itens, ou o erro) — não tem
+        // nada secreto aqui, por isso não exige vir do app da Karen como o uso normal
+        const debug = url.searchParams.has('debug');
+        if (!origemOk && !debug) return json({ erro: 'origem' }, 403, origemResposta);
         try {
+          if (debug) {
+            const relatorio = [];
+            const itens = await buscarNoticias(relatorio);
+            return json({ relatorio, total_itens: itens.length }, 200, origemResposta);
+          }
           return json({ itens: await buscarNoticias() }, 200, origemResposta);
         } catch (e) {
           console.log(String(e));
