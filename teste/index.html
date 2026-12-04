@@ -78,18 +78,26 @@ body{
 .relatorio-head{display:flex;flex-direction:column;gap:1px;padding-top:2px}
 .relatorio-eyebrow{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim)}
 .relatorio-head h2{margin:0;font-family:'Orbitron',Arial,sans-serif;font-weight:700;font-size:19px;color:var(--accent2);letter-spacing:1px}
-.relatorio-hero{
-  background:var(--panel);border:1px solid var(--accent-dim);border-radius:16px;
-  padding:14px 16px;display:flex;flex-direction:column;gap:7px;
+/* relatório em "mapa mental": um núcleo central ligado por linhas aos cartões */
+.relatorio-mapa{display:flex;flex-direction:column;align-items:center;width:100%}
+.relatorio-no{
+  background:var(--panel);border:1px solid var(--border);border-radius:14px;
+  padding:9px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;
+  text-align:center;position:relative;box-sizing:border-box;
 }
-.relatorio-hero .lbl{font-size:11px;color:var(--text-dim);letter-spacing:.5px;text-transform:uppercase}
-.relatorio-hero .num{font-size:28px;font-weight:700;color:var(--accent2);font-variant-numeric:tabular-nums}
-.relatorio-lista{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:2px 16px}
-.relatorio-linha{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)}
-.relatorio-linha:last-child{border-bottom:none}
-.relatorio-linha .lbl{font-size:13px;color:var(--text-dim)}
-.relatorio-linha .num{font-size:16px;font-weight:600;color:var(--accent2);font-variant-numeric:tabular-nums}
-.relatorio-frase{margin:0;font-size:12.5px;line-height:1.5;color:var(--text-dim)}
+.relatorio-no .lbl{font-size:9.5px;letter-spacing:.5px;color:var(--text-dim);text-transform:uppercase}
+.relatorio-no .num{font-family:'Orbitron',Arial,sans-serif;font-weight:700;font-size:16px;color:var(--accent2);font-variant-numeric:tabular-nums}
+.relatorio-hub{border:1.5px solid var(--accent);box-shadow:0 0 0 4px var(--accent-dim);padding:8px 22px 10px;gap:2px}
+.relatorio-hub .relatorio-no-titulo{font-family:'Orbitron',Arial,sans-serif;font-weight:700;font-size:14px;letter-spacing:1px;color:var(--accent2)}
+.relatorio-hub .relatorio-no-sub{font-size:9.5px;letter-spacing:.5px;color:var(--text-dim);text-transform:uppercase}
+.relatorio-aura{border:1.5px solid var(--accent2);box-shadow:0 0 0 4px rgba(122,252,214,.08);padding:9px 20px}
+.relatorio-aura .num{font-size:20px}
+.relatorio-elo-v{width:2px;height:12px;background:var(--accent-dim)}
+.relatorio-ramo{display:flex;gap:8px;position:relative;width:100%}
+.relatorio-ramo::before{content:"";position:absolute;top:-12px;left:25%;right:25%;height:2px;background:var(--accent-dim)}
+.relatorio-ramo>.relatorio-no{width:calc(50% - 4px)}
+.relatorio-ramo>.relatorio-no::before{content:"";position:absolute;top:-12px;left:50%;width:2px;height:12px;background:var(--accent-dim);transform:translateX(-50%)}
+.relatorio-frase{margin:0;font-size:12px;line-height:1.45;color:var(--text-dim)}
 
 .seta-relatorio{
   position:absolute;top:50%;right:2px;transform:translateY(-50%);
@@ -394,15 +402,41 @@ body.modo-terra .expr-label{display:none}
           <span class="relatorio-eyebrow">Últimos 7 dias</span>
           <h2>Relatório</h2>
         </div>
-        <div class="relatorio-hero">
-          <span class="lbl">gastos da semana</span>
-          <span class="num" id="relGastos">R$0</span>
-        </div>
-        <div class="relatorio-lista">
-          <div class="relatorio-linha"><span class="lbl">Lembretes criados</span><span class="num" id="relLembretes">0</span></div>
-          <div class="relatorio-linha"><span class="lbl">Compromissos essa semana</span><span class="num" id="relCompromissos">0</span></div>
-          <div class="relatorio-linha"><span class="lbl">Conversas com a Karen</span><span class="num" id="relConversas">0</span></div>
-          <div class="relatorio-linha"><span class="lbl">Sua aura da semana</span><span class="num" id="relAura">+0</span></div>
+        <div class="relatorio-mapa">
+          <div class="relatorio-no relatorio-hub">
+            <svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true">
+              <defs>
+                <radialGradient id="coreGlowRel" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#eafffa"/>
+                  <stop offset="55%" stop-color="#7afcd6"/>
+                  <stop offset="100%" stop-color="#36d6ff" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+              <path d="M 17 5 L 27.4 11 L 27.4 23 L 17 29 L 6.6 23 L 6.6 11 Z" fill="none" stroke="#36d6ff" stroke-width="1.4" stroke-linejoin="round"></path>
+              <circle cx="30" cy="17" r="1.6" fill="#7afcd6"></circle>
+              <circle cx="10.5" cy="28.26" r="1.6" fill="#7afcd6"></circle>
+              <circle cx="10.5" cy="5.74" r="1.6" fill="#7afcd6"></circle>
+              <circle cx="17" cy="17" r="7" fill="url(#coreGlowRel)"></circle>
+              <circle cx="17" cy="17" r="2.4" fill="#eafffa"></circle>
+            </svg>
+            <span class="relatorio-no-titulo">RELATÓRIO</span>
+            <span class="relatorio-no-sub">da semana</span>
+          </div>
+          <div class="relatorio-elo-v"></div>
+          <div class="relatorio-ramo">
+            <div class="relatorio-no"><span class="lbl">gastos da semana</span><span class="num" id="relGastos">R$0</span></div>
+            <div class="relatorio-no"><span class="lbl">lembretes criados</span><span class="num" id="relLembretes">0</span></div>
+          </div>
+          <div class="relatorio-elo-v"></div>
+          <div class="relatorio-ramo">
+            <div class="relatorio-no"><span class="lbl">compromissos (7 dias)</span><span class="num" id="relCompromissos">0</span></div>
+            <div class="relatorio-no"><span class="lbl">conversas com a karen</span><span class="num" id="relConversas">0</span></div>
+          </div>
+          <div class="relatorio-elo-v"></div>
+          <div class="relatorio-no relatorio-aura">
+            <span class="lbl">sua aura da semana</span>
+            <span class="num" id="relAura">+0</span>
+          </div>
         </div>
         <p class="relatorio-frase" id="relatorioFrase"></p>
       </div>
