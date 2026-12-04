@@ -2693,6 +2693,39 @@ body.modo-terra .expr-label{display:none}
     ultimaRespostaKaren = msg; guardarHistorico('karen', msg);
     falar(msg, resumo ? 'feliz' : 'neutro');
   }
+
+  // ---------- relatório da semana (resumo de tarefas, lembretes, gastos e notas) ----------
+  function pareceRelatorio(fala){
+    var t = semAcento(fala);
+    return /\b(relatorio|balanco da semana)\b/.test(t) || /resumo da semana/.test(t) || /como foi (a )?minha semana/.test(t);
+  }
+  function responderRelatorio(){
+    var seteDias = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    function naSemana(item){ return new Date(item.criadoEm).getTime() >= seteDias; }
+
+    var tarefas = loadTasks().filter(naSemana);
+    var tarefasFeitas = tarefas.filter(function(tsk){ return tsk.feita; }).length;
+
+    var lembretes = loadReminders().filter(naSemana).length;
+
+    var gastosSemana = loadGastos().filter(naSemana);
+    var totalGasto = gastosSemana.reduce(function(soma, g){ return soma + g.valor; }, 0);
+
+    var notas = loadNotas().filter(naSemana).length;
+
+    var partes = [];
+    partes.push(tarefas.length
+      ? (tarefasFeitas + ' de ' + tarefas.length + ' tarefa' + (tarefas.length === 1 ? '' : 's') + ' concluída' + (tarefas.length === 1 ? '' : 's'))
+      : 'nenhuma tarefa nova');
+    if (lembretes) partes.push(lembretes + ' lembrete' + (lembretes === 1 ? '' : 's') + ' criado' + (lembretes === 1 ? '' : 's'));
+    if (gastosSemana.length) partes.push('você gastou ' + formatarReais(totalGasto));
+    if (notas) partes.push(notas + ' nota' + (notas === 1 ? '' : 's'));
+
+    var frase = 'Relatório da semana: ' + partes.join(', ') + '.';
+    exprResposta = (tarefas.length && tarefasFeitas === tarefas.length) ? 'feliz' : 'neutro';
+    ultimaRespostaKaren = frase; guardarHistorico('karen', frase);
+    falar(frase, exprResposta);
+  }
   function perguntarIALocal(){
     if (iaOcupada) return;
     if (!suportaIALocal()){ terminarIA('Esse celular não consegue rodar a IA. Precisa de um iPhone com iOS 26 ou mais novo.'); return; }
@@ -2832,6 +2865,7 @@ body.modo-terra .expr-label{display:none}
     ultimoFoiClima = false;
     if (!jogo && (pareceClima(fala) || (foiClimaAntes && pareceClimaContinuacao(fala)))){ ultimoFoiClima = true; responderClima(fala); return; }
     if (!jogo && pareceManchetes(fala)){ responderManchetes(); return; }
+    if (!jogo && pareceRelatorio(fala)){ responderRelatorio(); return; }
     var resposta = responderA(trocarTuPorVoce(fala));
     if (resposta === SEM_RESPOSTA){
       if (cfg.iaUrl && cfg.iaSenha){ perguntarIA(fala); return; }
