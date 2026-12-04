@@ -67,18 +67,38 @@ body{
 .view{flex:1;min-height:0;overflow-y:auto;display:none;flex-direction:column;gap:10px;padding:4px 2px 8px}
 .view.active{display:flex}
 
-/* a Conversa é especial: fica lado a lado com o cartão do Relatório */
-#view-chat{flex-direction:row;align-items:stretch;overflow:hidden;padding:4px 0 8px}
-.chat-msgs{flex:1;min-width:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:0 2px}
-.relatorio-lado{
-  flex-shrink:0;width:84px;align-self:flex-start;
-  background:var(--panel);border:1px solid var(--accent-dim);border-radius:12px;
-  padding:10px 6px;display:flex;flex-direction:column;gap:10px;
+/* a Conversa é especial: desliza pro lado e revela a página do Relatório */
+#view-chat{position:relative;overflow:hidden;padding:4px 0 8px}
+.chat-swipe{display:flex;width:200%;height:100%;touch-action:pan-y;transition:transform .32s cubic-bezier(.3,.8,.4,1)}
+.chat-swipe.mostrando-relatorio{transform:translateX(-50%)}
+.chat-page,.relatorio-page{flex:0 0 50%;width:50%;min-width:0;min-height:0;overflow:hidden}
+.chat-page{display:flex;flex-direction:column;padding:0 2px}
+.chat-msgs{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.relatorio-page{overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:6px 16px 12px}
+.relatorio-head{display:flex;flex-direction:column;gap:2px;padding-top:6px}
+.relatorio-eyebrow{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim)}
+.relatorio-head h2{margin:0;font-family:'Orbitron',Arial,sans-serif;font-weight:700;font-size:22px;color:var(--accent2);letter-spacing:1px}
+.relatorio-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.relatorio-card{
+  background:var(--panel);border:1px solid var(--accent-dim);border-radius:14px;
+  padding:16px 14px;display:flex;flex-direction:column;gap:4px;
 }
-.relatorio-lado .titulo{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--text-dim);text-align:center}
-.relatorio-lado .item{display:flex;flex-direction:column;align-items:center;gap:1px}
-.relatorio-lado .num{font-size:14px;font-weight:600;color:var(--accent2);font-variant-numeric:tabular-nums}
-.relatorio-lado .txt{font-size:9px;color:var(--text-dim);text-align:center;letter-spacing:.5px}
+.relatorio-card .num{font-size:22px;font-weight:600;color:var(--accent2);font-variant-numeric:tabular-nums}
+.relatorio-card .lbl{font-size:11px;color:var(--text-dim);letter-spacing:.3px}
+.relatorio-frase{margin:0;font-size:13px;line-height:1.55;color:var(--text-dim)}
+
+.seta-relatorio{
+  position:absolute;top:50%;right:2px;transform:translateY(-50%);
+  width:26px;height:60px;z-index:5;padding:0;cursor:pointer;
+  border:1px solid var(--accent-dim);border-radius:14px 4px 4px 14px;
+  background:linear-gradient(to left, rgba(14,22,33,.92), rgba(14,22,33,.15));
+  color:var(--accent2);font-size:18px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+}
+.seta-relatorio.mostrando{
+  right:auto;left:2px;border-radius:4px 14px 14px 4px;
+  background:linear-gradient(to right, rgba(14,22,33,.92), rgba(14,22,33,.15));
+}
 
 .line{font-size:15px;line-height:1.45;max-width:92%}
 .line.user{color:var(--text);align-self:flex-end;text-align:right}
@@ -360,14 +380,37 @@ body.modo-terra .expr-label{display:none}
   </div>
 
   <div class="view active" id="view-chat">
-    <div class="chat-msgs" id="chatMensagens"></div>
-    <div class="relatorio-lado" id="relatorioLado">
-      <div class="titulo">Relatório</div>
-      <div class="item"><span class="num" id="relLadoTarefas">0/0</span><span class="txt">tarefas</span></div>
-      <div class="item"><span class="num" id="relLadoLembretes">0</span><span class="txt">lembretes</span></div>
-      <div class="item"><span class="num" id="relLadoGastos">R$0</span><span class="txt">gastos</span></div>
-      <div class="item"><span class="num" id="relLadoNotas">0</span><span class="txt">notas</span></div>
+    <div class="chat-swipe" id="chatSwipe">
+      <div class="chat-page">
+        <div class="chat-msgs" id="chatMensagens"></div>
+      </div>
+      <div class="relatorio-page" id="relatorioPage">
+        <div class="relatorio-head">
+          <span class="relatorio-eyebrow">Últimos 7 dias</span>
+          <h2>Relatório</h2>
+        </div>
+        <div class="relatorio-grid">
+          <div class="relatorio-card">
+            <span class="num" id="relTarefas">0/0</span>
+            <span class="lbl">tarefas concluídas</span>
+          </div>
+          <div class="relatorio-card">
+            <span class="num" id="relLembretes">0</span>
+            <span class="lbl">lembretes criados</span>
+          </div>
+          <div class="relatorio-card">
+            <span class="num" id="relGastos">R$0</span>
+            <span class="lbl">gastos</span>
+          </div>
+          <div class="relatorio-card">
+            <span class="num" id="relNotas">0</span>
+            <span class="lbl">notas</span>
+          </div>
+        </div>
+        <p class="relatorio-frase" id="relatorioFrase"></p>
+      </div>
     </div>
+    <button type="button" class="seta-relatorio" id="setaRelatorio" aria-label="Ver relatório da semana">›</button>
   </div>
 
   <div class="view" id="view-today"></div>
@@ -454,6 +497,48 @@ body.modo-terra .expr-label{display:none}
       tab.scrollIntoView({ block:'nearest', inline:'center', behavior:'smooth' });
     });
   });
+
+  // ---------- Relatório: página que desliza pro lado dentro da Conversa ----------
+  var chatSwipe = document.getElementById('chatSwipe');
+  var setaRelatorio = document.getElementById('setaRelatorio');
+  var mostrandoRelatorio = false;
+
+  function abrirRelatorio(){
+    if (mostrandoRelatorio) return;
+    mostrandoRelatorio = true;
+    chatSwipe.classList.add('mostrando-relatorio');
+    setaRelatorio.classList.add('mostrando');
+    setaRelatorio.textContent = '‹';
+    setaRelatorio.setAttribute('aria-label', 'Voltar pra conversa');
+    renderRelatorioLado();
+  }
+  function fecharRelatorio(){
+    if (!mostrandoRelatorio) return;
+    mostrandoRelatorio = false;
+    chatSwipe.classList.remove('mostrando-relatorio');
+    setaRelatorio.classList.remove('mostrando');
+    setaRelatorio.textContent = '›';
+    setaRelatorio.setAttribute('aria-label', 'Ver relatório da semana');
+  }
+  setaRelatorio.addEventListener('click', function(){
+    if (mostrandoRelatorio) fecharRelatorio(); else abrirRelatorio();
+  });
+  (function(){
+    var startX = null, startY = null, arrastando = false;
+    chatSwipe.addEventListener('pointerdown', function(e){
+      startX = e.clientX; startY = e.clientY; arrastando = true;
+      try{ chatSwipe.setPointerCapture(e.pointerId); }catch(err){}
+    });
+    chatSwipe.addEventListener('pointerup', function(e){
+      if (!arrastando || startX === null){ arrastando = false; return; }
+      var dx = e.clientX - startX, dy = e.clientY - startY;
+      arrastando = false; startX = null; startY = null;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)){
+        if (dx < 0) abrirRelatorio(); else fecharRelatorio();
+      }
+    });
+    chatSwipe.addEventListener('pointercancel', function(){ arrastando = false; startX = null; });
+  })();
 
   function addLine(who, text){
     var div = document.createElement('div');
@@ -2742,15 +2827,21 @@ body.modo-terra .expr-label{display:none}
   }
   function renderRelatorioLado(){
     var r = calcularRelatorioSemana();
-    var elTarefas = document.getElementById('relLadoTarefas');
-    var elLembretes = document.getElementById('relLadoLembretes');
-    var elGastos = document.getElementById('relLadoGastos');
-    var elNotas = document.getElementById('relLadoNotas');
+    var elTarefas = document.getElementById('relTarefas');
+    var elLembretes = document.getElementById('relLembretes');
+    var elGastos = document.getElementById('relGastos');
+    var elNotas = document.getElementById('relNotas');
+    var elFrase = document.getElementById('relatorioFrase');
     if (!elTarefas) return;
     elTarefas.textContent = r.tarefasFeitas + '/' + r.tarefas;
     elLembretes.textContent = String(r.lembretes);
     elGastos.textContent = r.temGasto ? formatarReais(r.totalGasto).replace('R$ ', 'R$') : 'R$0';
     elNotas.textContent = String(r.notas);
+    if (elFrase){
+      elFrase.textContent = r.tarefas
+        ? ('Você concluiu ' + r.tarefasFeitas + ' de ' + r.tarefas + ' tarefa' + (r.tarefas === 1 ? '' : 's') + ' essa semana.' + (r.tarefasFeitas === r.tarefas ? ' Mandou bem! 🎉' : ''))
+        : 'Nenhuma tarefa nova essa semana.';
+    }
   }
   function responderRelatorio(){
     var r = calcularRelatorioSemana();
