@@ -19,16 +19,15 @@ const MAX_CARACTERES = 600; // tamanho máximo de cada mensagem
 
 // ---------- notícias (RSS grátis, sem chave nenhuma) ----------
 // Pra trocar as fontes, só mudar esta lista (nome e o endereço do feed RSS).
-// Omelete e Jovem Nerd não têm RSS próprio e ESPN/G1-futebol não estavam
-// trazendo nada (por isso só apareciam notícias de jogos) — troquei pelas
-// buscas do Google Notícias, que sempre funcionam e trazem fonte de verdade
-// por notícia (ver extrairFonteRss). Adrenaline e TecMundo Voxel continuam
-// porque já vêm com fotos ótimas.
+// Histórico (ver ?noticias=1&debug=1 pra conferir sempre que mudar algo aqui):
+// - Omelete e Jovem Nerd não têm RSS próprio.
+// - ESPN Brasil e G1 Futebol (tentativa 1) não traziam nada.
+// - Google Notícias (tentativa 2) o Google bloqueia pedidos do Cloudflare (erro 503).
+// - "tecmundo.com.br/rss/voxel" (tentativa 1) não existe (204 vazio).
 const FEEDS_NOTICIAS = [
-  { fonte: 'Adrenaline', url: 'https://www.adrenaline.com.br/feed/' },       // jogos
-  { fonte: 'TecMundo Voxel', url: 'https://www.tecmundo.com.br/rss/voxel' }, // jogos
-  { fonte: 'Google Notícias', url: 'https://news.google.com/rss/search?q=Marvel+OR+CCXP&hl=pt-BR&gl=BR&ceid=BR:pt-BR' }, // Marvel/CCXP
-  { fonte: 'Google Notícias', url: 'https://news.google.com/rss/search?q=futebol+brasileiro&hl=pt-BR&gl=BR&ceid=BR:pt-BR' }, // futebol
+  { fonte: 'Adrenaline', url: 'https://www.adrenaline.com.br/feed/' },  // jogos (confirmado, com fotos)
+  { fonte: 'IGN Brasil', url: 'https://br.ign.com/feed.xml' },          // jogos, filmes, Marvel, CCXP
+  { fonte: 'Globo Esporte', url: 'https://pox.globo.com/rss/ge/' },     // futebol (RSS oficial do GE)
 ];
 
 function limparTextoRss(s) {
