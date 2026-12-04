@@ -1362,6 +1362,7 @@ body.modo-terra .expr-label{display:none}
 
   // ---------- cumprimentos ----------
   var ultimaRespostaKaren = '';
+  var ultimoFoiClima = false; // true quando a última resposta da Karen foi sobre o tempo, pra entender "e no Rio de Janeiro" como continuação
   function responderCumprimento(fala){
     var t = ' ' + semAcento(fala).replace(/[!?.,;]/g, ' ').replace(/\s+/g, ' ') + ' ';
     var tem = function(re){ return re.test(t); };
@@ -2747,6 +2748,12 @@ body.modo-terra .expr-label{display:none}
     if (/\b(lembr|anota|nota|tarefa|agenda|marca|compra|carrinho|gasto|gastei|timer)/.test(t)) return false; // é comando, não clima
     return /\b(clima|previsao( do tempo)?|tempo (hoje|amanha|agora|la fora|em|no|na|pra hoje|pra amanha)|como (esta|ta|vai estar|vai ficar) o tempo|vai chover|vai fazer (sol|frio|calor)|esta chovendo|ta chovendo|chovendo|chuva (hoje|amanha)|temperatura|quantos graus|faz (frio|calor)|ta (frio|calor) (la fora|hoje|ai)|guarda ?chuva)\b/.test(t);
   }
+  // frase curta tipo "e no Rio de Janeiro" / "em São Paulo" — só conta como clima se a última resposta da Karen já foi sobre o tempo
+  function pareceClimaContinuacao(fala){
+    var t = semAcento(fala).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/\b(lembr|anota|nota|tarefa|agenda|marca|compra|carrinho|gasto|gastei|timer)\b/.test(t)) return false;
+    return /^e?\s*(no|na|em|pra|para|de)\s+[a-z][a-z\s]{2,40}$/.test(t);
+  }
   var CLIMA_TXT = function(c){
     if (c === 0) return 'céu limpo';
     if (c <= 2) return 'poucas nuvens';
@@ -2821,7 +2828,9 @@ body.modo-terra .expr-label{display:none}
     addLine('Você', fala);
     exprResposta = null;
     guardarHistorico('voce', fala);
-    if (!jogo && pareceClima(fala)){ responderClima(fala); return; }
+    var foiClimaAntes = ultimoFoiClima;
+    ultimoFoiClima = false;
+    if (!jogo && (pareceClima(fala) || (foiClimaAntes && pareceClimaContinuacao(fala)))){ ultimoFoiClima = true; responderClima(fala); return; }
     if (!jogo && pareceManchetes(fala)){ responderManchetes(); return; }
     var resposta = responderA(trocarTuPorVoce(fala));
     if (resposta === SEM_RESPOSTA){

@@ -33,7 +33,7 @@ Antes de tudo, `trocarTuPorVoce` troca tu/vc/cê/contigo/teu/tua por você/seu/s
 - Gírias e easter eggs (67, aura, sigma, papo reto, GG, sextou, rizz, NPC, brainrot…)
 - Heróis da Marvel e famosos (esportes, música, internet, ciência)
 - Jogos: pedra-papel-tesoura, adivinhar o número, par ou ímpar, cara ou coroa, dado
-- Clima (`pareceClima`/`responderClima`): Open-Meteo, grátis e sem chave. Usa a cidade falada, a cidade dos Ajustes (`cfg.cidade`) ou a localização do aparelho
+- Clima (`pareceClima`/`responderClima`): Open-Meteo, grátis e sem chave. Usa a cidade falada, a cidade dos Ajustes (`cfg.cidade`) ou a localização do aparelho. Uma resposta curta tipo "e no Rio de Janeiro" (sem palavra de clima) também funciona como continuação, mas só logo depois de uma pergunta de clima (`pareceClimaContinuacao` + variável `ultimoFoiClima`)
 
 ## IA
 Quando não sabe responder (`SEM_RESPOSTA`):
