@@ -241,6 +241,7 @@ body.modo-terra .expr-label{display:none}
 .when.alarme{color:var(--accent)}
 
 /* ---------- notícias ---------- */
+.bom-dia-btn{align-self:flex-start;margin:4px 0 2px}
 .news-refresh{background:var(--panel);border:1px solid var(--accent-dim);color:var(--accent2);border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
 .news-item{
   display:block;background:var(--panel);border:1px solid var(--border);border-radius:12px;
@@ -1784,6 +1785,9 @@ body.modo-terra .expr-label{display:none}
     head.querySelector('.d').textContent = hoje.toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' });
     head.querySelector('.n').textContent = pend ? (pend + ' pendente' + (pend > 1 ? 's' : '')) : 'tudo em dia';
     todayView.appendChild(head);
+    var bd = document.createElement('button'); bd.type = 'button'; bd.className = 'news-refresh bom-dia-btn'; bd.textContent = '☀️ Ouvir resumo do dia';
+    bd.addEventListener('click', function(){ addLine('Você', 'Resumo do dia'); responderBomDia(); });
+    todayView.appendChild(bd);
 
     var form = document.createElement('form'); form.className = 'add-row';
     form.innerHTML = '<input type="text" placeholder="Nova atividade de hoje" aria-label="Atividade"><input type="time" aria-label="Horário"><button type="submit" aria-label="Adicionar">+</button>';
@@ -2824,6 +2828,97 @@ body.modo-terra .expr-label{display:none}
     });
   }
 
+  // ---------- Bom dia, Karen: resumo do dia (clima, compromissos, lembretes, notícias) ----------
+  // Fala "bom dia" de manhã, "boa tarde" de tarde, ou "resumo do dia" a qualquer hora.
+  function pareceBomDia(fala){
+    var t = semAcento(fala).replace(/[?!.,;]/g, ' ').replace(/\b(karen|jarvis|ei|oi|ola|e ai|por favor)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    var h = new Date().getHours();
+    if (t === 'bom dia') return h >= 4 && h < 12;
+    if (t === 'boa tarde') return h >= 12 && h < 18;
+    return /^(me (da|de|fala|conta) )?(o |um )?(resumo|briefing) (do|de) (meu )?dia$/.test(t) ||
+      /^(como|qual) (esta|ta|vai ser|e) (o )?meu dia( hoje)?$/.test(t) ||
+      /^(me atualiza|me poe a par|o que tem pra hoje|o que rola hoje)$/.test(t) ||
+      /^(resumo|briefing)$/.test(t);
+  }
+  function comLimite(promessa, ms){
+    return Promise.race([promessa, new Promise(function(ok){ setTimeout(function(){ ok(null); }, ms); })]);
+  }
+  function horaCurta(hora){ return hora.replace(':00', 'h').replace(':', 'h'); }
+  function juntarLista(itens){
+    if (itens.length <= 1) return itens.join('');
+    return itens.slice(0, -1).join(', ') + ' e ' + itens[itens.length - 1];
+  }
+  // clima em uma frase curta; devolve '' se não der (sem internet, sem cidade)
+  function climaParaResumo(){
+    var lugar = cfg.cidade ? acharCidade(cfg.cidade) : minhaPosicao();
+    return lugar.then(function(l){
+      var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + l.lat + '&longitude=' + l.lon +
+        '&current=temperature_2m,weather_code&daily=temperature_2m_max,precipitation_probability_max&timezone=auto&forecast_days=1';
+      return fetch(url).then(function(r){ return r.json(); });
+    }).then(function(d){
+      var frase = 'Agora está fazendo ' + Math.round(d.current.temperature_2m) + ' graus, ' + CLIMA_TXT(d.current.weather_code) +
+        ', e a máxima de hoje é ' + Math.round(d.daily.temperature_2m_max[0]) + '.';
+      var chuva = d.daily.precipitation_probability_max ? d.daily.precipitation_probability_max[0] : null;
+      if (chuva !== null && chuva !== undefined && chuva >= 60) frase += ' Leva guarda-chuva, a chance de chuva é de ' + chuva + '%.';
+      return frase;
+    }).catch(function(){ return ''; });
+  }
+  // notícias: usa o cache se estiver novo; senão busca no cofre
+  function noticiasParaResumo(){
+    var cache = loadNewsCache();
+    if (cache && cache.itens && cache.itens.length && (Date.now() - cache.quando) < NEWS_VALIDADE) return Promise.resolve(cache.itens);
+    if (!cfg.iaUrl) return Promise.resolve(cache ? cache.itens : null);
+    var agora = Date.now();
+    return fetch(cfg.iaUrl.replace(/\/$/, '') + '?noticias=1')
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (!d || !d.itens || !d.itens.length) throw new Error('vazio');
+        saveNewsCache({ quando: agora, itens: d.itens });
+        renderNoticias(d.itens);
+        return d.itens;
+      })
+      .catch(function(){ return cache ? cache.itens : null; });
+  }
+  function compromissosParaResumo(){
+    var agora = new Date();
+    var lista = atividadesDe(hojeISO()).filter(function(a){
+      return !a.feita && (!a.hora || new Date(a.data + 'T' + a.hora) >= agora);
+    });
+    if (!lista.length) return 'Sua agenda de hoje está livre.';
+    var falados = lista.slice(0, 4).map(function(a){ return a.texto + (a.hora ? ' às ' + horaCurta(a.hora) : ''); });
+    var frase = (lista.length === 1 ? 'Hoje você tem ' : 'Hoje você tem ' + lista.length + ' compromissos: ') + juntarLista(falados) + '.';
+    if (lista.length > 4) frase += ' O resto está na aba Hoje.';
+    return frase;
+  }
+  function lembretesParaResumo(){
+    var agora = new Date();
+    var lista = loadReminders().filter(function(r){
+      return !r.avisado && r.data === hojeISO() && r.hora && new Date(r.data + 'T' + r.hora) >= agora;
+    }).sort(function(a, b){ return a.hora < b.hora ? -1 : 1; });
+    if (!lista.length) return '';
+    var falados = lista.slice(0, 3).map(function(r){ return r.texto + ' às ' + horaCurta(r.hora); });
+    return 'Vou te lembrar de ' + juntarLista(falados) + '.';
+  }
+  function responderBomDia(){
+    var agora = new Date(), h = agora.getHours();
+    var nome = cfg.nome || 'Francisco';
+    var saudacao = h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+    var dia = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    setExpressao('pensando'); setStatus('Pensando', true); hint.textContent = 'Montando o resumo do dia…';
+    Promise.all([comLimite(climaParaResumo(), 8000), comLimite(noticiasParaResumo(), 8000)]).then(function(r){
+      var partes = [saudacao + ', ' + nome + '! Hoje é ' + dia + '.'];
+      if (r[0]) partes.push(r[0]);
+      partes.push(compromissosParaResumo());
+      var lemb = lembretesParaResumo(); if (lemb) partes.push(lemb);
+      var itens = r[1];
+      if (itens && itens.length) partes.push('Nas notícias: ' + itens.slice(0, 2).map(function(it){ return it.titulo; }).join('. E também: ') + '.');
+      partes.push(h < 12 ? escolher(['Bora com tudo hoje!', 'Bons estudos!', 'Tenha um ótimo dia!']) : escolher(['Precisa de mais alguma coisa?', 'Qualquer coisa é só chamar.']));
+      var msg = partes.join(' ');
+      ultimaRespostaKaren = msg; guardarHistorico('karen', msg);
+      falar(msg, 'feliz');
+    });
+  }
+
   function responder(fala){
     addLine('Você', fala);
     exprResposta = null;
@@ -2831,6 +2926,7 @@ body.modo-terra .expr-label{display:none}
     var foiClimaAntes = ultimoFoiClima;
     ultimoFoiClima = false;
     if (!jogo && (pareceClima(fala) || (foiClimaAntes && pareceClimaContinuacao(fala)))){ ultimoFoiClima = true; responderClima(fala); return; }
+    if (!jogo && pareceBomDia(fala)){ responderBomDia(); return; }
     if (!jogo && pareceManchetes(fala)){ responderManchetes(); return; }
     var resposta = responderA(trocarTuPorVoce(fala));
     if (resposta === SEM_RESPOSTA){
