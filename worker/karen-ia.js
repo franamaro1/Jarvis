@@ -145,8 +145,20 @@ function json(dados, status, origem) {
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/';
 
+// memória rápida do cofre (dura enquanto o Cloudflare mantém o cofre ligado):
+// modelos sem cota (429) ou que não existem (404) ficam de fora por um tempo,
+// assim a Karen não perde segundos tentando de novo o mesmo modelo que já falhou
+const modelosPausados = new Map();          // modelo -> até quando fica de fora (ms)
+const modelosSemNivelDePensamento = new Set(); // modelos que não aceitam thinkingLevel
+function modeloPausado(m) { return (modelosPausados.get(m) || 0) > Date.now(); }
+
 // tenta um modelo; devolve o texto ou um objeto de erro
 async function tentarGemini(env, modelo, corpo, erros) {
+  // se esse modelo já recusou o "nível de pensamento", manda sem ele
+  if (corpo.generationConfig && corpo.generationConfig.thinkingConfig && modelosSemNivelDePensamento.has(modelo)) {
+    const { thinkingConfig, ...resto } = corpo.generationConfig;
+    corpo = { ...corpo, generationConfig: resto };
+  }
   const r = await fetch(GEMINI_URL + 'models/' + modelo.replace(/^models\//, '') + ':generateContent', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
@@ -158,6 +170,13 @@ async function tentarGemini(env, modelo, corpo, erros) {
     return { texto: partes.map(p => p.text || '').join('').trim() };
   }
   const txt = (await r.text()).replace(/\s+/g, ' ').slice(0, 160);
+  // modelo não aceita o nível de pensamento: tenta de novo sem ele (e lembra disso)
+  if (r.status === 400 && corpo.generationConfig && corpo.generationConfig.thinkingConfig && /think/i.test(txt)) {
+    modelosSemNivelDePensamento.add(modelo);
+    return tentarGemini(env, modelo, corpo, erros);
+  }
+  if (r.status === 429) modelosPausados.set(modelo, Date.now() + 10 * 60 * 1000); // sem cota: pula por 10 min
+  if (r.status === 404) modelosPausados.set(modelo, Date.now() + 6 * 60 * 60 * 1000); // não existe: pula por 6 h
   erros.push(modelo + (corpo.tools ? ' (busca)' : '') + ': ' + r.status + ' ' + txt);
   return { status: r.status };
 }
@@ -192,10 +211,12 @@ async function rodarGemini(env, base, comBusca, ordem) {
 
   // modelos do plano grátis (nov/2026), do melhor pro mais simples
   const primeiros = env.MODELO ? [env.MODELO] : (ordem || ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']);
-  for (const m of primeiros) { const t = await testar(m); if (t !== null) return t; }
+  // primeiro os modelos que não estão pausados; os pausados só se nenhum outro der certo
+  const fila = primeiros.filter(m => !modeloPausado(m)).concat(primeiros.filter(modeloPausado));
+  for (const m of fila) { const t = await testar(m); if (t !== null) return t; }
   if (!env.MODELO) {
     for (const m of await descobrirModelos(env)) {
-      if (primeiros.includes(m)) continue;
+      if (primeiros.includes(m) || modeloPausado(m)) continue;
       const t = await testar(m); if (t !== null) return t;
     }
   }
@@ -215,8 +236,13 @@ async function perguntarGemini(env, sistema, mensagens) {
   const base = {
     systemInstruction: { parts: [{ text: sistema }] },
     contents: mensagens.map(m => ({ role: m.papel === 'karen' ? 'model' : 'user', parts: [{ text: m.texto }] })),
-    // limite grande: os modelos novos "pensam" antes de responder, e o pensamento gasta desse limite
-    generationConfig: { maxOutputTokens: dificil ? 4096 : 2048, temperature: dificil ? 0.5 : 0.8 },
+    // limite grande: os modelos novos "pensam" antes de responder, e o pensamento gasta desse limite.
+    // Pensar demora: pergunta simples pensa o mínimo (resposta rápida); difícil pensa pouco.
+    generationConfig: {
+      maxOutputTokens: dificil ? 4096 : 2048,
+      temperature: dificil ? 0.5 : 0.8,
+      thinkingConfig: { thinkingLevel: dificil ? 'low' : 'minimal' },
+    },
   };
   // pergunta difícil: começa pelo modelo mais esperto dos grátis
   const ordem = dificil ? ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] : null;
@@ -232,9 +258,10 @@ async function transcreverGemini(env, audioBase64, mime) {
       { text: 'Transcreva exatamente o que a pessoa falou neste áudio, em português do Brasil. Responda só com a transcrição, sem aspas e sem comentários. Se não tiver fala nenhuma, responda vazio.' },
       { inline_data: { mime_type: mime, data: audioBase64 } },
     ] }],
-    generationConfig: { maxOutputTokens: 1024, temperature: 0 },
+    // transcrever não precisa pensar: nível mínimo e modelo "lite" (o mais rápido) primeiro
+    generationConfig: { maxOutputTokens: 1024, temperature: 0, thinkingConfig: { thinkingLevel: 'minimal' } },
   };
-  return rodarGemini(env, base, null);
+  return rodarGemini(env, base, null, ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-4-hydrogen']);
 }
 
 async function perguntarClaude(env, sistema, mensagens) {

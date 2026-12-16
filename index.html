@@ -3019,7 +3019,7 @@ body.modo-terra .expr-label{display:none}
           for (var i = 0; i < buf.length; i++){ var v = (buf[i] - 128) / 128; soma += v * v; }
           var rms = Math.sqrt(soma / buf.length), agora = Date.now();
           if (rms > 0.035){ falou = true; ultimaVoz = agora; }
-          if ((falou && agora - ultimaVoz > 1000) || agora - inicio > 15000 || (!falou && agora - inicio > 7000)) parar();
+          if ((falou && agora - ultimaVoz > 700) || agora - inicio > 15000 || (!falou && agora - inicio > 7000)) parar();
         }, 100);
       } catch(e){ falou = true; timer = setTimeout(parar, 8000); }
       gravando = { parar: parar };
